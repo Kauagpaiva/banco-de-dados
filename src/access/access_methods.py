@@ -74,6 +74,60 @@ class MetodoAcesso(AccessMethod):
         resultado['total'] += extra
         return resultado
 
+    def indexar(self, rid, rec):
+        indexar(self, rid, rec)
+
+    def atualizar_catalogo(self, ctx):
+        """Estatísticas exatas pós-carga; fora da medição de consultas."""
+        tabela = self.tabela
+        distintos = {c.nome: set() for c in tabela.esquema.campos}
+        nr, bytes_total = 0, 0
+        for _, rec in tabela.scan():
+            nr += 1
+            bytes_total += len(tabela.codec.encode(rec))
+            for campo, valores in distintos.items():
+                v = rec[campo]
+                if v is not None:
+                    valores.add(tuple(v) if isinstance(v, list) else v)
+        info = ctx.catalog.tabela(tabela.esquema.nome)
+        if tabela.tipo_org == 'hash':
+            info.params.update(tabela.estatisticas())
+        br = tabela.num_blocks()
+        ctx.catalog.atualizar_estatisticas(tabela.esquema.nome, nr, br,
+            {c: len(v) for c, v in distintos.items()}, nr / br if br else 0,
+            bytes_total / nr if nr else 0)
+        if tabela.tipo_org != 'heap':
+            i = info.indice(tabela.campo)
+            if tabela.tipo_org == 'hash':
+                i.params.update(tabela.estatisticas())
+            ctx.catalog.atualizar_indice(tabela.esquema.nome, tabela.campo,
+                tabela.altura() if tabela.tipo_org == 'bplus' else 1,
+                tabela.num_blocks(), tabela.fanout() if tabela.tipo_org == 'bplus' else 0)
+        for campo, idx in self.indices.items():
+            i = info.indice(campo)
+            if isinstance(idx, HashIndex):
+                i.params.update(idx.estatisticas())
+            ctx.catalog.atualizar_indice(tabela.esquema.nome, campo, idx.altura(), idx.num_blocks(),
+                idx.fanout() if isinstance(idx, BPlusIndex) else 0)
+
+    def descartar(self, ctx):
+        """Remove os arquivos desta configuração após falha de carga (não é recuperação ACID)."""
+        nomes = [self.tabela.nome]
+        for idx in self.indices.values():
+            nomes.append(idx.nome)
+            if isinstance(idx, BPlusIndex):
+                nomes.append(idx.nome + '__refs')
+        self.close()
+        for nome in nomes:
+            if ctx.bm.exists(nome):
+                ctx.bm.delete(nome)
+        try:
+            info = ctx.catalog.tabela(self.esquema.nome)
+        except KeyError:
+            return
+        if info.params.get('arquivo') == self.tabela.nome:
+            ctx.catalog.remover_tabela(self.esquema.nome)
+
     def close(self):
         for idx in self.indices.values():
             idx.close()
@@ -152,7 +206,7 @@ def montar(ctx: StorageContext, esquema: Esquema, espec: EspecMetodo, *,
             ctx.catalog.registrar_tabela(esquema, espec.org, params, espec.campo)
             if espec.org != 'heap':
                 ctx.catalog.registrar_indice(esquema.nome, nome, espec.campo, espec.org, espec.unique,
-                                             clustering=True, primario=True)
+                                             clustering=espec.org == 'bplus', primario=True)
             for i in espec.indices:
                 ctx.catalog.registrar_indice(esquema.nome, indices[i.campo].nome, i.campo, i.tipo,
                                              i.unique, i.clustering, params={'refs_por_chave': indices[i.campo].refs_por_chave})
