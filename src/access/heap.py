@@ -53,6 +53,9 @@ class HeapFile(FileOrganization):
         self._blocos: list[int] = []
         self._n = 0
         self._espaco_livre: dict[int, int] = {}
+        # Blocos com espaço recuperável só por compactação (buracos de delete/update);
+        # nos demais, `_espaco_livre` é exato e basta para descartar o bloco na inserção.
+        self._fragmentados: set[int] = set()
         self._cursor: Optional[Iterator] = None
 
     # ------------------------------------------------------------------ abertura
@@ -99,11 +102,14 @@ class HeapFile(FileOrganization):
         self._exigir_aberto()
         self._n = 0
         self._espaco_livre = {}
+        self._fragmentados = set()
 
         for bno in self._blocos:
             with self.bm.page(self.fid, bno, self.area) as fr:
                 self._n += self.page.count(fr.data)
                 self._espaco_livre[bno] = self.page.free_space(fr.data)
+                if self._fragmentacao(fr.data) > 0:
+                    self._fragmentados.add(bno)
 
     # ------------------------------------------------------------------ fragmentação
 
@@ -132,6 +138,7 @@ class HeapFile(FileOrganization):
             self.page.compact(fr.data)
             fr.mark_dirty()
             self._espaco_livre[bno] = self.page.free_space(fr.data)
+            self._fragmentados.discard(bno)
             return True
 
         self._espaco_livre[bno] = self.page.free_space(fr.data)
@@ -146,8 +153,14 @@ class HeapFile(FileOrganization):
     def _append(self, rec: Mapping[str, Any]) -> RID:
         data = self.codec.encode(rec)
 
-        # Tenta aproveitar os blocos já existentes.
+        # Tenta aproveitar os blocos já existentes. Um bloco sem fragmentação cujo espaço
+        # livre (exato) não comporta o registro é descartado sem pin (mapa de espaço livre,
+        # Silberschatz 13.2/13.3): sem isso, cada insert lia todos os blocos (carga O(n·b)).
         for bno in self._blocos:
+            livre = self._espaco_livre.get(bno)
+            if (livre is not None and livre < len(data)
+                    and bno not in self._fragmentados):
+                continue
             with self.bm.page(self.fid, bno, self.area) as fr:
                 self._compactar_se_necessario(fr, bno)
 
@@ -221,6 +234,7 @@ class HeapFile(FileOrganization):
 
             self.page.delete(fr.data, rid.slot)
             self._n -= 1
+            self._fragmentados.add(rid.bloco)
 
             self._compactar_se_necessario(fr, rid.bloco)
 
@@ -242,6 +256,7 @@ class HeapFile(FileOrganization):
             if self.page.get(fr.data, rid.slot) is None:
                 raise KeyError(f"RID inexistente: {rid}")
 
+            self._fragmentados.add(rid.bloco)  # o valor antigo pode deixar um buraco
             if self.page.update(fr.data, rid.slot, data):
                 self._espaco_livre[rid.bloco] = self.page.free_space(fr.data)
                 return rid
@@ -351,6 +366,7 @@ class HeapFile(FileOrganization):
             ) as fr:
                 self.page.compact(fr.data)
                 self._espaco_livre[bno] = self.page.free_space(fr.data)
+        self._fragmentados.clear()
 
     # ------------------------------------------------------------------ métricas
 
