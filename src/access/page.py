@@ -186,12 +186,22 @@ class SlottedPage(SlottedPageAPI):
 
     @staticmethod
     def get(buf: bytearray, slot: int) -> Optional[bytes]:
-        registros, _ = _ler_slots(buf)
+        # O(1): lê só a entrada do slot pedido (antes decodificava e copiava todos os
+        # registros da página a cada chamada, e "para cada slot: get" ficava O(k²) por bloco).
         if not isinstance(slot, int) or isinstance(slot, bool):
             return None
-        if slot < 0 or slot >= len(registros):
+        nslots, inicio_dados, reserva, inicio_diretorio = _cabecalho(buf)
+        if slot < 0 or slot >= nslots:
             return None
-        return registros[slot]
+        off, tamanho = _SLOT.unpack_from(buf, _HEADER_SIZE + slot * _SLOT_SIZE)
+        if off == 0 and tamanho == 0:
+            return None
+        fim = off + tamanho
+        if off < inicio_dados or off < inicio_diretorio or fim > len(buf) - reserva:
+            raise CorruptedPageError(
+                f"slot {slot} aponta para uma região inválida: offset={off}, tamanho={tamanho}"
+            )
+        return bytes(buf[off:fim])
 
     @staticmethod
     def delete(buf: bytearray, slot: int) -> None:

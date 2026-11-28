@@ -57,3 +57,22 @@ def test_reabrir_preserva_reaproveitamento(heap):
     heap.insert(rec)
     assert heap.num_blocks() == blocos
     assert heap.num_registros() == 400
+
+
+def test_page_get_e_o1_e_valida_offset():
+    """`SlottedPage.get` lê só o slot pedido (antes copiava a página inteira a cada chamada)
+    e continua rejeitando offsets fora do bloco."""
+    import struct
+
+    from src.access.page import SlottedPage
+    from src.common.erros import CorruptedPageError
+    buf = bytearray(4096)
+    SlottedPage.format(buf)
+    slots = [SlottedPage.insert(buf, bytes([i]) * 10) for i in range(50)]
+    assert all(SlottedPage.get(buf, s) == bytes([i]) * 10 for i, s in enumerate(slots))
+    assert SlottedPage.get(buf, 50) is None and SlottedPage.get(buf, -1) is None
+    SlottedPage.delete(buf, slots[3])
+    assert SlottedPage.get(buf, slots[3]) is None
+    struct.pack_into("<2H", buf, 8 + 4 * 5, 4090, 50)   # slot 5 passa do fim do bloco
+    with pytest.raises(CorruptedPageError):
+        SlottedPage.get(buf, 5)
