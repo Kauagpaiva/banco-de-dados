@@ -56,3 +56,32 @@ def test_bulk_load_identidade_repetida_limpa_configuracao(ctx):
     am = carregar(ctx, 'Aluno', espec, [r])
     assert am.tabela.num_registros() == 1
     am.close()
+
+
+@pytest.mark.parametrize('espec,campo,caminho', [
+    (EspecMetodo('heap', indices=(EspecIndice('DRE', 'bplus', True),)), 'DRE', 'A4'),
+    (EspecMetodo('bplus', 'DRE', indices=(EspecIndice('prof_orientador', 'bplus'),)), 'prof_orientador', 'A4'),
+    (EspecMetodo('bplus', 'DRE', indices=(EspecIndice('CPF', 'hash', True),)), 'CPF', 'HASH_SEC'),
+])
+def test_configuracoes_opcionais_m9(ctx, espec, campo, caminho):
+    from src.access.access_methods import inserir, remover
+    regs = list(gerar_tabela(ctx.cfg, 'Aluno'))[:100]
+    am = carregar(ctx, 'Aluno', espec, regs)
+    alvo = next(r for r in regs if r[campo] is not None)
+    idx = am.indices[campo]
+    assert idx.unique == espec.indices[0].unique
+    def verificar(esperados):
+        it, _ = select(ctx, am, Predicado(campo, '=', alvo[campo]), caminho)
+        assert sorted(r['DRE'] for r in it) == sorted(r['DRE'] for r in esperados if r[campo] == alvo[campo])
+    verificar(regs)
+    if espec.org == 'bplus':
+        am.tabela.reorganize()
+        verificar(regs)
+    remover(am, am.tabela.find('DRE', alvo['DRE']))
+    verificar([r for r in regs if r != alvo])
+    inserir(am, alvo)
+    verificar(regs)
+    if espec.org == 'heap':
+        it, _ = select(ctx, am, Predicado(campo, '>=', alvo[campo]), 'A6')
+        assert sorted(r['DRE'] for r in it) == sorted(r['DRE'] for r in regs if r[campo] >= alvo[campo])
+    am.close()

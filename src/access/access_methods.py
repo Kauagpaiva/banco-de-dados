@@ -6,12 +6,12 @@ from dataclasses import dataclass, field
 from typing import Any, Mapping
 
 from src.access.bplus import BPlusTree
-from src.access.contracts import AccessMethod, Esquema, StorageContext
+from src.access.contracts import AccessMethod, Campo, Esquema, SecondaryIndex, StorageContext
 from src.access.hash_index import HashIndex
 from src.access.hashfile import HashFile
 from src.access.heap import HeapFile
 from src.access.secondary_bplus import BPlusIndex, RefPrimaria
-from src.common.erros import ChaveDuplicadaError
+from src.common.erros import ChaveDuplicadaError, OperacaoNaoSuportada
 from src.common.tipos import RID
 
 
@@ -65,6 +65,59 @@ class _BPlusComRefs(BPlusTree):
         return super().find_ordered(campo, lo, hi, incl_lo, incl_hi)
 
 
+class _HashPorChave(SecondaryIndex):
+    """Hash secundário UNIQUE opcional do M9 sobre B+ primária UNIQUE.
+
+    Guarda a chave estável da organização, não o RID que pode mudar no split.
+    Reutiliza HashFile, com todas as páginas na área indice.
+    """
+    unique = True
+    clustering = False
+    refs_por_chave = True
+
+    def __init__(self, bm, nome, campo, campo_org, nr_estimado):
+        self.nome, self.campo = nome, campo.nome
+        esquema = Esquema('entrada_hash_logica', (Campo('chave', campo.tipo),
+                                                Campo('ref', campo_org.tipo)), ('chave',))
+        self._hf = HashFile(bm, nome, esquema, 'chave', unique=True,
+                            nr_estimado=nr_estimado)
+        self._hf.area = 'indice'
+
+    def open(self):
+        self._hf.open()
+
+    def close(self):
+        self._hf.close()
+
+    def insert(self, chave, ref):
+        self._hf.insert({'chave': chave, 'ref': ref})
+
+    def delete(self, chave, ref):
+        rid = self._hf.find('chave', chave)
+        try:
+            if rid is None or self._hf.read(rid)['ref'] != ref:
+                raise KeyError((chave, ref))
+            self._hf.delete(rid)
+        finally:
+            self._hf.reset()
+
+    def search_eq(self, chave):
+        for _, rec in self._hf.find_all('chave', '=', chave):
+            yield rec['ref']
+
+    def search_range(self, lo=None, hi=None, incl_lo=True, incl_hi=True):
+        raise OperacaoNaoSuportada('índice hash não suporta faixa')
+
+    def altura(self):
+        return 1
+
+    def num_blocks(self):
+        return self._hf.num_blocks()
+
+    def estatisticas(self):
+        return self._hf.estatisticas()
+
+
 class MetodoAcesso(AccessMethod):
     """Extensão local: ocupação agregada, sem contaminar br da relação."""
     def ocupacao(self):
@@ -106,7 +159,7 @@ class MetodoAcesso(AccessMethod):
                 tabela.num_blocks(), tabela.fanout() if tabela.tipo_org == 'bplus' else 0)
         for campo, idx in self.indices.items():
             i = info.indice(campo)
-            if isinstance(idx, HashIndex):
+            if isinstance(idx, (HashIndex, _HashPorChave)):
                 i.params.update(idx.estatisticas())
             ctx.catalog.atualizar_indice(tabela.esquema.nome, campo, idx.altura(), idx.num_blocks(),
                 idx.fanout() if isinstance(idx, BPlusIndex) else 0)
@@ -154,9 +207,12 @@ def _validar(esquema, espec):
             raise ValueError(f'campo secundário inválido/repetido: {i.campo}')
         vistos.add(i.campo)
         if espec.org == 'heap':
-            valido = (i.tipo == 'hash' and i.unique and not i.clustering) or (i.tipo == 'bplus' and not i.unique and not i.clustering)
+            valido = not i.clustering and (i.tipo == 'bplus' or (i.tipo == 'hash' and i.unique))
         else:
-            valido = i.tipo == 'bplus' and i.clustering and not i.unique
+            # M9 opcional: B+ sem clustering e hash UNIQUE sobre B+ UNIQUE.
+            valido = (i.tipo == 'bplus' and not i.unique) or (
+                espec.org == 'bplus' and espec.unique and i.tipo == 'hash'
+                and i.unique and not i.clustering)
         if not valido:
             raise ValueError('combinação de índices fora do enunciado §4.2')
     if espec.org == 'bplus' and not espec.unique and espec.indices and not esquema.chave:
@@ -191,9 +247,11 @@ def montar(ctx: StorageContext, esquema: Esquema, espec: EspecMetodo, *,
         for i, n in zip(espec.indices, novos[1:]):
             c = esquema.campo(i.campo)
             if i.tipo == 'hash':
-                idx = HashIndex(bm, n, c, nr_estimado=nr)
+                idx = (_HashPorChave(bm, n, c, esquema.campo(espec.campo), nr)
+                       if espec.org == 'bplus' else HashIndex(bm, n, c, nr_estimado=nr))
             else:
-                idx = BPlusIndex(bm, n, c, clustering=i.clustering, refs_por_chave=espec.org == 'bplus')
+                idx = BPlusIndex(bm, n, c, unique=i.unique, clustering=i.clustering,
+                                 refs_por_chave=espec.org == 'bplus')
             idx.open()
             indices[i.campo] = idx
         am = MetodoAcesso(tabela, indices, espec.nome or f'{espec.org}({espec.campo})')
