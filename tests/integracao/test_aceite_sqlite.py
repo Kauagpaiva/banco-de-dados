@@ -124,7 +124,7 @@ def _pred(base, campo: str, sel: str) -> Predicado:
     if sel == "eq":
         return Predicado(campo, "=", base.alunos[len(base.alunos) // 3][campo])
     if campo == "CR":
-        lim = base.ctx.catalog.obter("limiares_cr")
+        lim = datagen.limiares_cr(base.ctx.cfg)
         return Predicado("CR", ">", lim["x1"]) if sel == "1%" else Predicado("CR", "<", lim["x50"])
     frac = 0.01 if sel == "1%" else 0.5
     return Predicado(campo, "<=", _quantil(base, campo, frac))
@@ -240,12 +240,12 @@ def test_bnl_igual_sqlite(base, caso, M):
 def test_bnl_variantes_igual_sqlite(base, externa, toss, politica):
     caso = CASOS_JUNCAO[5]
     r, s = base.heap(caso.r), base.heap(caso.s)
-    base.ctx.set_policy(politica)
+    base.ctx.set_policy("dados", politica)          # as tabelas lidas vivem na área `dados`
     try:
         _conferir_juncao(base, caso, lambda: join_bnl.block_nested_loop(
             base.ctx, r, s, caso.cond, M=3, externa=externa, toss=toss))
     finally:
-        base.ctx.set_policy(base.ctx.cfg.buffer_policy)
+        base.ctx.set_policy("dados", base.ctx.cfg.policy_for("dados"))
 
 
 #: INL: s precisa de estrutura no campo de junção (organização primária ou índice secundário).
