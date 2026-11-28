@@ -1,17 +1,17 @@
-"""Registry de métodos de acesso (organização × índices) — STUB do M0; implementação: M8 (E08).
-
-Combinações da tabela 4.2 do enunciado (Silberschatz 14.2, 14.4.2):
-  Heap {sem índice, Hash UNIQUE secundário, B+ NOT UNIQUE secundário}
-  B+   {primário UNIQUE/NOT UNIQUE, secundário clustering NOT UNIQUE}
-  Hash {primário UNIQUE, primário NOT UNIQUE, secundário clustering B+ NOT UNIQUE}
-Inserção/remoção pela `AccessMethod` mantém todos os índices da tabela.
-"""
+"""Registry de métodos de acesso — M8/E08 (enunciado §4.2, SKS 14.2/14.4.2)."""
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass, field
 from typing import Any, Mapping
 
+from src.access.bplus import BPlusTree
 from src.access.contracts import AccessMethod, Esquema, StorageContext
+from src.access.hash_index import HashIndex
+from src.access.hashfile import HashFile
+from src.access.heap import HeapFile
+from src.access.secondary_bplus import BPlusIndex, RefPrimaria
+from src.common.erros import ChaveDuplicadaError
 from src.common.tipos import RID
 
 
@@ -26,29 +26,216 @@ class EspecIndice:
 
 @dataclass(frozen=True)
 class EspecMetodo:
-    """Especificação de um método de acesso: organização + campo + índices secundários."""
-    org: str                                  # 'heap' | 'bplus' | 'hash'
-    campo: str | None = None                  # campo da organização (B+/Hash)
+    """Especificação de método de acesso: organização + campo + índices."""
+    org: str
+    campo: str | None = None
     unique: bool = True
     indices: tuple[EspecIndice, ...] = field(default_factory=tuple)
-    nome: str = ""                            # rótulo usado nos CSVs (ex.: 'heap+hash(CPF)')
+    nome: str = ""
 
 
-#: rótulo -> EspecMetodo (preenchido pelo M8 com as combinações da tabela 4.2).
-REGISTRY: dict[str, EspecMetodo] = {}
+# Configurações concretas sobre Aluno. Para outra tabela, construir EspecMetodo
+# com os campos adequados (p.ex. DRE/numero_turma em Inscricao_Aluno_Turma).
+REGISTRY: dict[str, EspecMetodo] = {
+    'heap': EspecMetodo('heap', nome='heap'),
+    'heap+hash(CPF)': EspecMetodo('heap', indices=(EspecIndice('CPF', 'hash', True),), nome='heap+hash(CPF)'),
+    'heap+bplus(cod_curso)': EspecMetodo('heap', indices=(EspecIndice('cod_curso', 'bplus'),), nome='heap+bplus(cod_curso)'),
+    'bplus-unique': EspecMetodo('bplus', 'DRE', True, nome='bplus-unique'),
+    'bplus-nonunique': EspecMetodo('bplus', 'cod_curso', False, nome='bplus-nonunique'),
+    'bplus+clustering': EspecMetodo('bplus', 'DRE', True, (EspecIndice('cod_curso', 'bplus', clustering=True),), 'bplus+clustering'),
+    'hash-unique': EspecMetodo('hash', 'DRE', True, nome='hash-unique'),
+    'hash-nonunique': EspecMetodo('hash', 'cod_curso', False, nome='hash-nonunique'),
+    'hash+clustering': EspecMetodo('hash', 'DRE', True, (EspecIndice('cod_curso', 'bplus', clustering=True),), 'hash+clustering'),
+}
+
+
+class _BPlusComRefs(BPlusTree):
+    """Extensão local: permite resolver RefPrimaria sem editar selection.py/M3.
+
+    A chamada ordinária find_ordered(campo, lo, hi, ...) mantém a semântica original.
+    Para a referência marcada, examina somente o grupo da chave de organização e
+    filtra pela PK lógica. A PK deve ser única na base, inclusive após reorganize.
+    """
+    def find_ordered(self, campo, lo=None, hi=None, incl_lo=True, incl_hi=True):
+        if isinstance(lo, RefPrimaria) or isinstance(hi, RefPrimaria):
+            if not isinstance(lo, RefPrimaria) or lo != hi or not incl_lo or not incl_hi or campo != self.campo:
+                raise ValueError('referência lógica exige busca pontual no campo de organização')
+            it = super().find_ordered(campo, lo.valor, lo.valor, True, True)
+            return ((rid, rec) for rid, rec in it if tuple(rec[k] for k in self.esquema.chave) == lo.pk)
+        return super().find_ordered(campo, lo, hi, incl_lo, incl_hi)
+
+
+class MetodoAcesso(AccessMethod):
+    """Extensão local: ocupação agregada, sem contaminar br da relação."""
+    def ocupacao(self):
+        resultado = dict(self.tabela.ocupacao())
+        extra = sum(idx.num_blocks() for idx in self.indices.values())
+        resultado['indice'] += extra
+        resultado['total'] += extra
+        return resultado
+
+    def close(self):
+        for idx in self.indices.values():
+            idx.close()
+        self.tabela.close()
+
+
+def _validar(esquema, espec):
+    if espec.org not in ('heap', 'bplus', 'hash'):
+        raise ValueError(f'organização desconhecida: {espec.org}')
+    if espec.org == 'heap':
+        if espec.campo is not None:
+            raise ValueError('Heap não tem campo de organização')
+    else:
+        if espec.campo is None:
+            raise ValueError('campo de organização obrigatório')
+        campo = esquema.campo(espec.campo)
+        if campo.base == 'list' or (espec.org == 'bplus' and campo.nulo):
+            raise ValueError('campo de organização inválido')
+    vistos = set()
+    for i in espec.indices:
+        c = esquema.campo(i.campo)
+        if c.base == 'list' or i.campo in vistos or i.campo == espec.campo:
+            raise ValueError(f'campo secundário inválido/repetido: {i.campo}')
+        vistos.add(i.campo)
+        if espec.org == 'heap':
+            valido = (i.tipo == 'hash' and i.unique and not i.clustering) or (i.tipo == 'bplus' and not i.unique and not i.clustering)
+        else:
+            valido = i.tipo == 'bplus' and i.clustering and not i.unique
+        if not valido:
+            raise ValueError('combinação de índices fora do enunciado §4.2')
+    if espec.org == 'bplus' and not espec.unique and espec.indices and not esquema.chave:
+        raise ValueError('B+ NOT UNIQUE com secundário exige PK lógica no esquema')
 
 
 def montar(ctx: StorageContext, esquema: Esquema, espec: EspecMetodo, *,
            nr_estimado: int | None = None, nome_arquivo: str | None = None) -> AccessMethod:
-    """Cria (ou abre) a organização e os índices de `espec` e devolve o AccessMethod."""
-    raise NotImplementedError("M8/E08")
+    """Cria ou abre a organização e índices, com nomes distintos por configuração."""
+    _validar(esquema, espec)
+    bm = ctx.bm
+    nr = ctx.cfg.volumes.get(esquema.nome, 0) if nr_estimado is None else nr_estimado
+    if nr < 0:
+        raise ValueError('nr_estimado negativo')
+    ident = hashlib.sha256(repr((espec.org, espec.campo, espec.unique, espec.indices)).encode()).hexdigest()[:12]
+    nome = nome_arquivo or f'{esquema.nome}__{ident}'
+    if espec.org == 'heap':
+        tabela = HeapFile(bm, nome, esquema)
+    elif espec.org == 'bplus':
+        cls = _BPlusComRefs if not espec.unique and espec.indices else BPlusTree
+        tabela = cls(bm, nome, esquema, espec.campo, unique=espec.unique)
+    else:
+        tabela = HashFile(bm, nome, esquema, espec.campo, unique=espec.unique, nr_estimado=nr)
+    novos = [nome] + [f'{nome}__idx_{i.campo}' for i in espec.indices]
+    # Não abrir uma configuração incompleta nem criar um índice vazio sobre tabela preexistente.
+    existentes = [bm.exists(n) for n in novos]
+    if any(existentes) and not all(existentes):
+        raise ValueError('configuração física incompleta')
+    indices = {}
+    try:
+        tabela.open()
+        for i, n in zip(espec.indices, novos[1:]):
+            c = esquema.campo(i.campo)
+            if i.tipo == 'hash':
+                idx = HashIndex(bm, n, c, nr_estimado=nr)
+            else:
+                idx = BPlusIndex(bm, n, c, clustering=i.clustering, refs_por_chave=espec.org == 'bplus')
+            idx.open()
+            indices[i.campo] = idx
+        am = MetodoAcesso(tabela, indices, espec.nome or f'{espec.org}({espec.campo})')
+        # Catálogo é por tabela lógica: registra a configuração ativa.
+        params = {'arquivo': nome, 'unique': espec.unique}
+        try:
+            anterior = ctx.catalog.tabela(esquema.nome)
+        except KeyError:
+            anterior = None
+        if anterior is None or anterior.params.get('arquivo') != nome:
+            ctx.catalog.registrar_tabela(esquema, espec.org, params, espec.campo)
+            if espec.org != 'heap':
+                ctx.catalog.registrar_indice(esquema.nome, nome, espec.campo, espec.org, espec.unique,
+                                             clustering=True, primario=True)
+            for i in espec.indices:
+                ctx.catalog.registrar_indice(esquema.nome, indices[i.campo].nome, i.campo, i.tipo,
+                                             i.unique, i.clustering, params={'refs_por_chave': indices[i.campo].refs_por_chave})
+        return am
+    except Exception:
+        for idx in indices.values():
+            idx.close()
+        tabela.close()
+        if not any(existentes):
+            for n in novos + [n + '__refs' for n in novos[1:]]:
+                if bm.exists(n):
+                    bm.delete(n)
+        raise
+
+
+def _ref(tabela, idx, rid, rec):
+    if not idx.refs_por_chave:
+        return rid
+    if tabela.unique:
+        return rec[tabela.campo]
+    return RefPrimaria(rec[tabela.campo], tuple(rec[k] for k in tabela.esquema.chave))
+
+
+def indexar(am: AccessMethod, rid: RID, rec: Mapping[str, Any]) -> None:
+    """Indexa registro já armazenado (também usado após bulk load)."""
+    feitos = []
+    try:
+        for campo, idx in am.indices.items():
+            chave = rec[campo]
+            if chave is None:
+                continue
+            ref = _ref(am.tabela, idx, rid, rec)
+            idx.insert(chave, ref)
+            feitos.append((idx, chave, ref))
+    except Exception:
+        for idx, chave, ref in reversed(feitos):
+            idx.delete(chave, ref)
+        raise
 
 
 def inserir(am: AccessMethod, rec: Mapping[str, Any]) -> RID:
-    """Insere na organização e em todos os índices."""
-    raise NotImplementedError("M8/E08")
+    """Insere na organização e nos índices; desfaz falha lógica de indexação."""
+    tabela = am.tabela
+    # Preflight UNIQUE antes de mudar RIDs/estrutura; nulos não participam.
+    for campo, idx in am.indices.items():
+        if idx.unique and rec[campo] is not None:
+            refs = idx.search_eq(rec[campo])
+            try:
+                if next(refs, None) is not None:
+                    raise ChaveDuplicadaError(f'{campo}={rec[campo]!r}')
+            finally:
+                if hasattr(refs, 'close'):
+                    refs.close()
+    if isinstance(tabela, _BPlusComRefs):
+        ref = RefPrimaria(rec[tabela.campo], tuple(rec[k] for k in tabela.esquema.chave))
+        it = tabela.find_ordered(tabela.campo, ref, ref)
+        try:
+            if next(it, None) is not None:
+                raise ChaveDuplicadaError(f'PK repetida no grupo {ref!r}')
+        finally:
+            it.close()
+    rid = tabela.insert(rec)
+    try:
+        indexar(am, rid, tabela.read(rid))
+    except Exception:
+        tabela.delete(rid)
+        raise
+    return rid
 
 
 def remover(am: AccessMethod, rid: RID) -> None:
-    """Remove da organização e de todos os índices."""
-    raise NotImplementedError("M8/E08")
+    """Remove as referências antes de remover o registro; desfaz falha lógica."""
+    rec = am.tabela.read(rid)
+    feitos = []
+    try:
+        for campo, idx in am.indices.items():
+            if rec[campo] is None:
+                continue
+            ref = _ref(am.tabela, idx, rid, rec)
+            idx.delete(rec[campo], ref)
+            feitos.append((idx, rec[campo], ref))
+        am.tabela.delete(rid)
+    except Exception:
+        for idx, chave, ref in reversed(feitos):
+            idx.insert(chave, ref)
+        raise
