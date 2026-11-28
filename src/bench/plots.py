@@ -18,6 +18,7 @@ CLI: `python -m src.bench.plots [pasta_csv] [--destino results/plots] [--resumo 
 from __future__ import annotations
 
 import argparse
+import os
 from pathlib import Path
 from typing import Iterable, Optional, Sequence
 
@@ -288,15 +289,22 @@ def tabela_md(df: pd.DataFrame) -> str:
     return "\n".join(linhas)
 
 
+def _rel(alvo: Path, base: Path) -> str:
+    """Caminho de `alvo` relativo à pasta do resumo, com `/` (links do Markdown)."""
+    return Path(os.path.relpath(Path(alvo).resolve(), Path(base).resolve())).as_posix()
+
+
 def listar_csvs(pasta: Path | str) -> list[Path]:
     return sorted(p for p in Path(pasta).glob("*.csv") if not p.stem.endswith("_ocupacao"))
 
 
 def gerar_resumo(pasta: Path | str, destino: Path | str | None = None, *,
-                 titulo: str = "Resumo dos experimentos", nota: str = "") -> Path:
+                 titulo: str = "Resumo dos experimentos", nota: str = "",
+                 pasta_plots: Path | str | None = None) -> Path:
     """`results/RESUMO.md`: validação SQLite + tabela-síntese (médias por ponto) por experimento."""
     pasta = Path(pasta)
     destino = Path(destino) if destino is not None else pasta / "RESUMO.md"
+    pasta_plots = Path(pasta_plots) if pasta_plots is not None else pasta / "plots"
     csvs = listar_csvs(pasta)
     partes = [f"# {titulo}", ""]
     if nota:
@@ -318,9 +326,9 @@ def gerar_resumo(pasta: Path | str, destino: Path | str | None = None, *,
         if oc.exists():
             blocos += [f"### {csv.stem} — ocupação (blocos)", "", tabela_md(pd.read_csv(oc)
                        .drop(columns=["exp"])), ""]
-        plots = sorted((pasta / "plots").glob(f"{csv.stem}_*.png"))
+        plots = sorted(pasta_plots.glob(f"{csv.stem}_*.png"))
         if plots:
-            blocos += [" ".join(f"![{p.stem}](plots/{p.name})" for p in plots), ""]
+            blocos += [" ".join(f"![{p.stem}]({_rel(p, destino.parent)})" for p in plots), ""]
     partes += ["## Visão geral", "", tabela_md(pd.DataFrame(geral)) if geral else "(sem CSVs)", ""]
     partes += ["Colunas: `transf` = leituras + gravações medidas (média das repetições); "
                "`est_transf` = estimativa do modelo de custo; `dif_rel` = (medido − estimado) / "
@@ -341,7 +349,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     for csv in listar_csvs(args.pasta):
         for p in gerar_graficos(csv, args.destino):
             print(p)
-    print(gerar_resumo(args.pasta, args.resumo, nota=args.nota))
+    print(gerar_resumo(args.pasta, args.resumo, nota=args.nota, pasta_plots=args.destino))
     return 0
 
 

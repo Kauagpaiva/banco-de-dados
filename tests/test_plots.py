@@ -132,3 +132,12 @@ def test_rotulo_nao_repete_algoritmo_igual_ao_caminho(tmp_path):
 
 def test_tabela_md_escapa_barra_no_cabecalho():
     assert plots.tabela_md(pd.DataFrame({"|x|": [1]})).splitlines()[0] == r"| \|x\| |"
+
+
+def test_resumo_fora_da_pasta_aponta_para_plots(tmp_path):
+    pasta = tmp_path / "completo"
+    pasta.mkdir()
+    _gravar(pasta / "sel.csv", [_linha(rep=k) for k in (1, 2, 3)])
+    plots.main([str(pasta), "--resumo", str(tmp_path / "RESUMO.md")])
+    md = (tmp_path / "RESUMO.md").read_text(encoding="utf-8")
+    assert "](completo/plots/sel_medido_estimado.png)" in md
