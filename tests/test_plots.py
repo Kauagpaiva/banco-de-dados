@@ -162,3 +162,19 @@ def test_sem_hit_rate_quando_politica_acompanha_algoritmo(tmp_path):
     nomes = {f.name for f in plots.gerar_graficos(_gravar(tmp_path / "j.csv", linhas),
                                                   tmp_path / "plots")}
     assert "j_hit_rate.png" not in nomes and "j_juncao.png" in nomes
+
+
+def test_juncao_nao_faz_media_entre_block_sizes(tmp_path, monkeypatch):
+    linhas = [dict(_juncao("bnl", "a", (10, 100), transf=t), block_size=b)
+              for b, t in ((2048, 400), (8192, 100))]
+    capturado = {}
+    original = plots._barras
+
+    def espiao(ax, xs, alturas, *a, **k):
+        capturado.setdefault("alturas", []).extend(list(alturas))
+        return original(ax, xs, alturas, *a, **k)
+
+    monkeypatch.setattr(plots, "_barras", espiao)
+    plots.grafico_juncao(plots.agregar(plots.carregar(_gravar(tmp_path / "j.csv", linhas))),
+                         tmp_path, "j")
+    assert sorted(capturado["alturas"]) == [110.0, 440.0]

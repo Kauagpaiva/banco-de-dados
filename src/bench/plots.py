@@ -221,7 +221,9 @@ def grafico_hit_rate(ag: pd.DataFrame, destino: Path, exp: str) -> Optional[Path
                     else 0.0) for _, g in grupos]
         _barras(ax, [k + (i - (len(politicas) - 1) / 2) * w for k in range(len(grupos))], hs,
                 w, COR_POLITICA.get(pol, PALETA[4 + i % 4]), pol)
-    nomes = [" ".join(str(v) for v in (k if isinstance(k, tuple) else (k,)) if str(v) != "")
+    nomes = [" ".join(dict.fromkeys(
+                 _fmt(c, v) for c, v in zip(outros, k if isinstance(k, tuple) else (k,))
+                 if str(v) not in ("", "-"))) or exp
              for k, _ in grupos]
     ax.set_xticks(range(len(grupos)), nomes, rotation=20, ha="right")
     ax.set_ylim(0, 1)
@@ -243,18 +245,27 @@ def grafico_juncao(ag: pd.DataFrame, destino: Path, exp: str) -> Optional[Path]:
     algs = [a for a in COR_ALGORITMO if a in set(d["algoritmo"])]
     fig, eixos = plt.subplots(1, len(tamanhos), figsize=(min(5.2 * len(tamanhos), 20), 4.6),
                               squeeze=False)
+    # Parâmetros que variam *dentro* de (algoritmo, caso, tamanho) entram no eixo x, para não
+    # tirar a média entre eles (ex.: block_size, políticas). Se a política só acompanha o
+    # algoritmo (MRU no BNL), ela não varia dentro do grupo e fica fora.
+    chave = ["algoritmo", "caso", "tamanho"]
+    extras = [c for c in ("politica", "M", "block_size")
+              if d.groupby(chave)[c].nunique().max() > 1]
+    d["x"] = ["caso " + " ".join([str(r["caso"])] + [_fmt(c, r[c]) for c in extras])
+              for _, r in d.iterrows()]
     for ax, tam in zip(eixos[0], tamanhos):
         dt = d[d["tamanho"] == tam]
-        casos = sorted(set(dt["caso"]), key=lambda c: ORDEM_CASOS.find(c) % 99)
+        casos = sorted(set(dt["x"]), key=lambda x: (ORDEM_CASOS.find(x[5:6]) % 99, x))
         w = 0.8 / max(len(algs), 1)
         for i, alg in enumerate(algs):
             hs = []
             for c in casos:
-                sel = dt[(dt["caso"] == c) & (dt["algoritmo"] == alg)]
+                sel = dt[(dt["x"] == c) & (dt["algoritmo"] == alg)]
                 hs.append(float(sel["transf"].mean()) if not sel.empty else 0.0)
             _barras(ax, [k + (i - (len(algs) - 1) / 2) * w for k in range(len(casos))], hs, w,
                     COR_ALGORITMO[alg], alg.upper())
-        ax.set_xticks(range(len(casos)), [f"caso {c}" for c in casos])
+        ax.set_xticks(range(len(casos)), casos, rotation=30 if extras else 0,
+                      ha="right" if extras else "center")
         ax.set_yscale("log")
         _eixos(ax, f"tamanhos {tam}", "blocos transferidos (média, log)")
     eixos[0][0].legend(frameon=False, fontsize=9)
