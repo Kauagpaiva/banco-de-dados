@@ -122,3 +122,13 @@ def test_resumo_md(tmp_path):
 def test_tabela_md_escapa_barra():
     md = plots.tabela_md(pd.DataFrame({"a": ["x|y"], "b": [0.5]}))
     assert md.splitlines() == ["| a | b |", "|---|---|", "| x\\|y | 0.5 |"]
+
+
+def test_rotulo_nao_repete_algoritmo_igual_ao_caminho(tmp_path):
+    p = _gravar(tmp_path / "x.csv", [_linha(), _linha(algoritmo="A2", caminho="A2",
+                                                     org_r="bplus(DRE)")])
+    assert plots.rotulos(plots.agregar(plots.carregar(p))) == ["A1_linear heap", "A2 bplus(DRE)"]
+
+
+def test_tabela_md_escapa_barra_no_cabecalho():
+    assert plots.tabela_md(pd.DataFrame({"|x|": [1]})).splitlines()[0] == r"| \|x\| |"

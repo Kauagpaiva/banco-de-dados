@@ -112,8 +112,11 @@ def rotulos(ag: pd.DataFrame, colunas: Sequence[str] = CONFIG[1:]) -> list[str]:
     var = _variam(ag, colunas)
     if not var:
         return [str(r["operacao"]) for _, r in ag.iterrows()]
-    return [" ".join(_fmt(c, r[c]) for c in var if str(r[c]) not in ("", "-"))
-            for _, r in ag.iterrows()]
+    saida = []
+    for _, r in ag.iterrows():
+        partes = [_fmt(c, r[c]) for c in var if str(r[c]) not in ("", "-")]
+        saida.append(" ".join(dict.fromkeys(partes)))  # seleção: algoritmo == caminho
+    return saida
 
 
 def _fmt(col: str, v) -> str:
@@ -279,7 +282,7 @@ def tabela_md(df: pd.DataFrame) -> str:
         if isinstance(v, float):
             return f"{v:.4g}" if abs(v) < 1 else f"{v:,.1f}".replace(",", " ")
         return str(v).replace("|", "\\|")
-    linhas = ["| " + " | ".join(map(str, df.columns)) + " |",
+    linhas = ["| " + " | ".join(cel(c) for c in df.columns) + " |",
               "|" + "|".join("---" for _ in df.columns) + "|"]
     linhas += ["| " + " | ".join(cel(v) for v in r) + " |" for r in df.itertuples(index=False)]
     return "\n".join(linhas)
