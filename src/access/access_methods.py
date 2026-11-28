@@ -90,8 +90,9 @@ class MetodoAcesso(AccessMethod):
                 if v is not None:
                     valores.add(tuple(v) if isinstance(v, list) else v)
         info = ctx.catalog.tabela(tabela.esquema.nome)
-        if tabela.tipo_org == 'hash':
-            info.params.update(tabela.estatisticas())
+        stats_hash = tabela.estatisticas() if tabela.tipo_org == 'hash' else {}
+        if stats_hash:
+            info.params.update(stats_hash)
         br = tabela.num_blocks()
         ctx.catalog.atualizar_estatisticas(tabela.esquema.nome, nr, br,
             {c: len(v) for c, v in distintos.items()}, nr / br if br else 0,
@@ -99,7 +100,7 @@ class MetodoAcesso(AccessMethod):
         if tabela.tipo_org != 'heap':
             i = info.indice(tabela.campo)
             if tabela.tipo_org == 'hash':
-                i.params.update(tabela.estatisticas())
+                i.params.update(stats_hash)
             ctx.catalog.atualizar_indice(tabela.esquema.nome, tabela.campo,
                 tabela.altura() if tabela.tipo_org == 'bplus' else 1,
                 tabela.num_blocks(), tabela.fanout() if tabela.tipo_org == 'bplus' else 0)
@@ -210,6 +211,8 @@ def montar(ctx: StorageContext, esquema: Esquema, espec: EspecMetodo, *,
             for i in espec.indices:
                 ctx.catalog.registrar_indice(esquema.nome, indices[i.campo].nome, i.campo, i.tipo,
                                              i.unique, i.clustering, params={'refs_por_chave': indices[i.campo].refs_por_chave})
+            if all(existentes):
+                am.atualizar_catalogo(ctx)
         return am
     except Exception:
         for idx in indices.values():

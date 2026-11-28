@@ -13,6 +13,7 @@ from src.bench.datagen import gerar_tabela, limiares_cr
 from src.executor.contracts import AccessMethod, StorageContext
 from src.executor.fachada import ESQUEMAS, EspecMetodo, inserir, montar
 from src.executor.sort import external_sort
+from src.common.erros import ChaveDuplicadaError
 
 
 def carregar(ctx: StorageContext, nome_tabela: str, espec: EspecMetodo,
@@ -29,9 +30,13 @@ def carregar(ctx: StorageContext, nome_tabela: str, espec: EspecMetodo,
         raise ValueError('configuração já carregada; use montar() para reabri-la')
     try:
         if espec.org == 'bplus' and ctx.cfg.bplus_bulk_load:
-            ordenado, _ = external_sort(ctx, registros, esquema, espec.campo)
+            chave = (espec.campo, *esquema.chave) if not espec.unique and espec.indices else espec.campo
+            ordenado, _ = external_sort(ctx, registros, esquema, chave)
             try:
-                am.tabela.bulk_load(ordenado.scan())
+                entrada = ordenado.scan()
+                if isinstance(chave, tuple):
+                    entrada = _validar_identidade(entrada, chave)
+                am.tabela.bulk_load(entrada)
             finally:
                 ordenado.delete()
             # Usa referências pós-bulk-load, nunca RIDs intermediários.
@@ -47,3 +52,14 @@ def carregar(ctx: StorageContext, nome_tabela: str, espec: EspecMetodo,
     except Exception:
         am.descartar(ctx)
         raise
+
+
+def _validar_identidade(registros, campos):
+    """Após ordenar por organização + PK, rejeita identidades lógicas repetidas."""
+    anterior = None
+    for rec in registros:
+        chave = tuple(rec[c] for c in campos)
+        if anterior == chave:
+            raise ChaveDuplicadaError(f'identidade lógica repetida: {chave!r}')
+        anterior = chave
+        yield rec

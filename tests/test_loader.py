@@ -45,3 +45,14 @@ def test_carregar_bplus_nao_unica_com_secundario(ctx):
     it, _ = select(ctx, am, Predicado('CR', '>=', 1.0), 'A6')
     assert sorted(r['DRE'] for r in it) == sorted(r['DRE'] for r in regs if r['CR'] >= 1.0)
     am.close()
+
+
+def test_bulk_load_identidade_repetida_limpa_configuracao(ctx):
+    from src.common.erros import ChaveDuplicadaError
+    espec = EspecMetodo('bplus', 'cod_curso', False, (EspecIndice('CR', 'bplus', clustering=True),))
+    r = next(gerar_tabela(ctx.cfg, 'Aluno'))
+    with pytest.raises(ChaveDuplicadaError):
+        carregar(ctx, 'Aluno', espec, [r, dict(r)])
+    am = carregar(ctx, 'Aluno', espec, [r])
+    assert am.tabela.num_registros() == 1
+    am.close()

@@ -103,3 +103,30 @@ def test_bplus_nonunique_com_indice_secundario(ctx):
     it, _ = select(ctx, am, Predicado('CR', '=', 0.0), 'A4')
     assert sorted(r['DRE'] for r in it) == sorted(r['DRE'] for r in regs[1:] if r['CR'] == 0.0)
     am.close()
+
+
+def test_area_indice_e_io_frio(bm):
+    idx = BPlusIndex(bm, 'io', Campo('k', 'int'))
+    idx.open()
+    idx.insert(1, RID(1, 1))
+    bm.drop_all()
+    bm.reset_stats()
+    assert list(idx.search_eq(1)) == [RID(1, 1)]
+    stats = bm.stats()
+    assert stats['reads'] >= 2
+    assert stats['por_area']['indice']['requests'] >= 2
+    assert stats['por_area']['dados']['requests'] == 0
+    idx.close()
+
+
+def test_unique_secundario_preserva_tabela_apos_falha(ctx):
+    am = montar(ctx, ALUNO, REGISTRY['heap+hash(CPF)'])
+    registros = gerar_tabela(ctx.cfg, 'Aluno')
+    r, s = next(registros), next(registros)
+    inserir(am, r)
+    s['CPF'] = r['CPF']
+    with pytest.raises(ChaveDuplicadaError):
+        inserir(am, s)
+    assert am.tabela.num_registros() == 1
+    assert len(list(am.indices['CPF'].search_eq(r['CPF']))) == 1
+    am.close()
