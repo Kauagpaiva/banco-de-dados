@@ -235,11 +235,11 @@ def grafico_juncao(ag: pd.DataFrame, destino: Path, exp: str) -> Optional[Path]:
     d = ag[ag["operacao"] == "juncao"].copy()
     if d.empty:
         return None
-    d["tamanho"] = [f"{a}×{b}" for a, b in zip(d["tam_r"], d["tam_s"])]
-    # INL tem r/s invertidos: normaliza o tamanho para (mestre × detalhe).
-    inl = d["algoritmo"] == "inl"
-    d.loc[inl, "tamanho"] = [f"{b}×{a}" for a, b in zip(d.loc[inl, "tam_r"], d.loc[inl, "tam_s"])]
-    tamanhos = list(dict.fromkeys(d.sort_values("tam_r", key=pd.to_numeric)["tamanho"]))
+    # Tamanho = par ordenado (menor ⋈ maior): independe de qual relação é a externa (no INL a
+    # externa costuma ser o detalhe, mas nem sempre).
+    pares = [tuple(sorted((int(a), int(b)))) for a, b in zip(d["tam_r"], d["tam_s"])]
+    d["tamanho"] = [f"{a} ⋈ {b}" for a, b in pares]
+    tamanhos = [f"{a} ⋈ {b}" for a, b in sorted(set(pares))]
     algs = [a for a in COR_ALGORITMO if a in set(d["algoritmo"])]
     fig, eixos = plt.subplots(1, len(tamanhos), figsize=(min(5.2 * len(tamanhos), 20), 4.6),
                               squeeze=False)
@@ -256,7 +256,7 @@ def grafico_juncao(ag: pd.DataFrame, destino: Path, exp: str) -> Optional[Path]:
                     COR_ALGORITMO[alg], alg.upper())
         ax.set_xticks(range(len(casos)), [f"caso {c}" for c in casos])
         ax.set_yscale("log")
-        _eixos(ax, f"|R|×|S| = {tam}", "blocos transferidos (média, log)")
+        _eixos(ax, f"tamanhos {tam}", "blocos transferidos (média, log)")
     eixos[0][0].legend(frameon=False, fontsize=9)
     fig.suptitle(f"{exp}: transferências por algoritmo × caso × tamanho", color=TINTA,
                  fontsize=11, x=0.01, ha="left")
