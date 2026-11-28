@@ -191,10 +191,10 @@ Testes por arquivo (coleta): `test_stubs` 60 · `test_selection` 58 · `contrato
 
 ### 3.3 Testes de estresse (`pytest -m stress`, E16 — M11)
 
-Execução própria de 28/11/2026, `pytest -m stress` (6 testes): **2 passaram** (B+ com 200 000 inserções aleatórias; HashIndex com 20 000 inserções/buscas/remoções)
-e **4 não terminaram** (joins hash e sort-merge com M = 3 / 100 % duplicatas, 20 000 registros): ~5 100 s de CPU sem concluir o 3º teste. O M11 registra os 6 como aprovados em
-`progress/M11.md`, mas isso **não foi reproduzido** aqui com o `RecordCodec`/`SlottedPage` reais já integrados. Ação: o dono do M11/M5J reexecuta, mede o tempo de cada teste e,
-se for lentidão real, investiga junto com o teste lento do M4 (seção 3.1). Detalhes e tabela em `POST_MORTEM.md` §3.2.
+Execução própria de 28/11/2026, `pytest -m stress` (6 testes): **6 passed em 6 h 43 min**. B+ com 200 000 inserções aleatórias (179 s); HashIndex com 20 000 inserções/buscas/remoções (747 s);
+hash join e sort-merge com M = 3 e chaves concentradas (5 804 s e 5 173 s); hash join e sort-merge com 100 % de chaves duplicadas (7 197 s e 5 104 s), 20 000 registros por relação.
+Confirma o que o M11 registra em `progress/M11.md`. **Ressalva:** as junções levam de 1h25 a 2h cada (tempos inflados em parte por outras suítes rodando na mesma máquina no início); a ordem de grandeza
+(horas) é um achado de eficiência a investigar com o teste lento do M4 (seção 3.1). Tabela completa em `POST_MORTEM.md` §3.2.
 
 ---
 
@@ -214,5 +214,5 @@ refatoração e evidência de testes de estresse, com código bruto × refatorad
 | Seção de cada módulo restante (M8, M10, M12, M13, M15) e checklist 7.1 (E15/RC) | donos | **[PENDENTE]** |
 | Tag `raw-E12` (M5J) | P2 | não criada; relatar ou refazer |
 | Corrigir `join_smj.py:23` e `join_hash.py:292` | P2 | abertos |
-| Integrar M11 e refazer o comparativo de estresse com métricas de transferências | P2 | ver seção 3.3 |
+| Integrar M11 e refazer o comparativo bruto × refatorado de estresse com métricas de transferências; investigar o tempo das junções (horas) | P2 | ver seção 3.3 |
 | Converter para PDF com folha de rosto | M13/M15 | pendente |

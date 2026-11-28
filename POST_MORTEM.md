@@ -133,26 +133,28 @@ Outros pares com contagem registrada (valores do log da E14): cold start do runn
 
 ### 3.2 Testes de estresse da versão atual (E16, `pytest -m stress`)
 
-Execução própria em 28/11/2026 (`python -m pytest -m stress tests/stress`, `main` com M2 real integrado), **parcial**:
+Execução própria em 28/11/2026 (`python -m pytest -m stress tests/stress --durations=10`, `main` com M2 real integrado): **6 passed em 6 h 43 min (24 204,7 s)**.
 
-| Teste | Cenário | Resultado |
-|---|---|---|
-| `test_bplus_200_mil_insercoes_aleatorias` | B+ com 200 000 inserções aleatórias | **passou** |
-| `test_hash_index_20_mil_insercoes_buscas_e_remocoes` | HashIndex, 20 000 inserções/buscas/remoções | **passou** |
-| `test_join_com_memoria_minima_e_chaves_concentradas[hash]` | Hash join, M = 3, chaves concentradas, 20 000 registros | **não terminou**: ~5 100 s de CPU (≈ 1h25) e ainda rodando quando encerrei a espera |
-| `…[sort-merge]` | idem, sort-merge | não executou (depois do anterior) |
-| `test_join_com_100_porcento_de_chaves_duplicadas[hash]`, `[sort-merge]` | 100 % de chaves duplicadas | não executaram |
+| Teste | Cenário | Resultado | Tempo |
+|---|---|---|---:|
+| `test_bplus_200_mil_insercoes_aleatorias` | B+, 200 000 inserções aleatórias | **passou** | 178,7 s |
+| `test_hash_index_20_mil_insercoes_buscas_e_remocoes` | HashIndex, 20 000 inserções/buscas/remoções | **passou** | 746,9 s |
+| `test_join_com_memoria_minima_e_chaves_concentradas[hash]` | Hash join, M = 3, chaves concentradas, 20 000 registros | **passou** | 5 803,9 s |
+| `…[sort-merge]` | idem, sort-merge | **passou** | 5 172,7 s |
+| `test_join_com_100_porcento_de_chaves_duplicadas[hash]` | 100 % de chaves duplicadas, hash join | **passou** | 7 196,5 s |
+| `…[sort-merge]` | 100 % de chaves duplicadas, sort-merge | **passou** | 5 104,2 s |
 
-O M11 (`progress/M11.md`) registra os 6 como aprovados e a B+ com 200 mil inserções e 20 mil remoções. **Não reproduzi** a aprovação dos 4 joins: com o `RecordCodec`/`SlottedPage`
-reais integrados, o cenário de 20 000 registros com M = 3 não terminou em tempo razoável nesta máquina. Pode ser lentidão real do join com o codec real (a mesma causa do teste lento do hash,
-seção 3.3 do relatório) ou diferença de ambiente; **precisa ser reexecutado e medido pelo M11**. Até lá, a evidência de estresse **confirmada** é: B+ (200 000) e HashIndex (20 000).
+Ou seja, a **correção sob estresse foi confirmada** (nenhuma exceção, resultados conferidos pelos próprios testes), em linha com o que o M11 registra em `progress/M11.md`.
+**Ressalva de desempenho:** cada teste de junção levou de **1h25 a 2h** nesta máquina. Parte do tempo é contenção (nas primeiras horas a máquina também executava a suíte com cobertura e outras cópias
+do `pytest`), então os tempos são **indicativos**, não medidas limpas; ainda assim a ordem de grandeza (horas, não minutos) é um achado de eficiência — junção com M = 3 sobre 20 000 registros
+com o `RecordCodec`/`SlottedPage` reais — a investigar junto com o teste lento do M4 (`test_cadeia_longa_funcao_degenerada`).
 
 ### 3.3 Limites da evidência (o que ainda **não** está provado)
 
 - O comparativo do M11 (`ia_log/stress_raw_vs_fix.md`) **não** mostra o refatorado superando o bruto: roda sobre **500 registros** por relação, as tags
   `raw-E02` e `raw-E11` falham com `NotImplementedError` (eram stubs de outros módulos, não código ingênuo), as transferências estão `N/D`, `raw-E12` não existe e
   o arquivo contém sobra de um comando PowerShell (`@'` … `| Set-Content`). Serve como diário, não como evidência. A evidência **de verdade** é a 3.1; o M11 precisa refazê-la com a métrica de transferências.
-- Os **4 testes de estresse de junção não foram reproduzidos** (seção 3.2); estresse com **registros de tamanho máximo** e **hash degenerado integrado ao RecordCodec real** o M11 registra como pendente.
+- A correção dos 6 testes de estresse foi reproduzida (seção 3.2), mas **sem comparação com o código bruto** para as junções; estresse com **registros de tamanho máximo** e **hash degenerado integrado ao RecordCodec real** o M11 registra como pendente.
 - Não há comparação bruto × refatorado de **tempo** para os defeitos B, C e D (são de memória/metodologia/calibração, comprovados por teste de regressão, não por cronômetro).
 - **[PENDENTE]** E15 (revisão cruzada adversarial, 8 itens de §7.1 com teste comprobatório) e as seções de M8, M10, M12, M13.
 
