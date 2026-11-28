@@ -1,0 +1,10 @@
+exp,tabela,metodo,estrutura,momento,dados,overflow,indice,total,registros
+join_unique,Detalhes_do_Aluno,Det_heap,organizacao,carga,702,0,0,702,20000
+join_unique,Aluno,Aluno_bplus,organizacao,carga,1302,0,6,1308,20000
+join_unique,Detalhes_do_Aluno,Det_heap,organizacao,carga,702,0,0,702,20000
+join_unique,Aluno,Aluno_bplus_hashCPF,organizacao,carga,1302,0,6,1308,20000
+join_unique,Aluno,Aluno_bplus_hashCPF,indice(CPF),carga,0,0,142,142,
+join_unique,Detalhes_do_Aluno,Det_hashCPF,organizacao,carga,702,0,0,702,20000
+join_unique,Detalhes_do_Aluno,Det_hashCPF,indice(CPF),carga,0,0,150,150,
+join_unique,Aluno,Aluno_bplus_hashCPF,organizacao,carga,1302,0,6,1308,20000
+join_unique,Aluno,Aluno_bplus_hashCPF,indice(CPF),carga,0,0,142,142,

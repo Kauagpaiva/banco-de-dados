@@ -163,9 +163,9 @@ def _eixos(ax, titulo: str, ylabel: str) -> None:
     ax.tick_params(colors=TINTA, labelsize=8)
 
 
-def _salvar(fig, caminho: Path) -> Path:
+def _salvar(fig, caminho: Path, rect=None) -> Path:
     caminho.parent.mkdir(parents=True, exist_ok=True)
-    fig.tight_layout()
+    fig.tight_layout(rect=rect) if rect else fig.tight_layout()
     fig.savefig(caminho, dpi=DPI)
     plt.close(fig)
     return caminho
@@ -268,10 +268,12 @@ def grafico_juncao(ag: pd.DataFrame, destino: Path, exp: str) -> Optional[Path]:
                       ha="right" if extras else "center")
         ax.set_yscale("log")
         _eixos(ax, f"tamanhos {tam}", "blocos transferidos (média, log)")
-    eixos[0][0].legend(frameon=False, fontsize=9)
+    alcas, nomes = eixos[0][0].get_legend_handles_labels()
+    fig.legend(alcas, nomes, loc="upper right", ncol=len(algs), frameon=False, fontsize=9)
     fig.suptitle(f"{exp}: transferências por algoritmo × caso × tamanho", color=TINTA,
                  fontsize=11, x=0.01, ha="left")
-    return _salvar(fig, destino / f"{exp}_juncao.png")
+    # rect: espaço para título e legenda acima dos painéis
+    return _salvar(fig, destino / f"{exp}_juncao.png", rect=(0, 0, 1, 0.92))
 
 
 def grafico_ocupacao(csv_ocup: Path, destino: Path, exp: str) -> Optional[Path]:
