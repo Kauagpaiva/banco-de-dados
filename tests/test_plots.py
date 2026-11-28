@@ -149,3 +149,16 @@ def test_pontos_com_mesma_config_nao_se_fundem(tmp_path):
     ag = plots.agregar(plots.carregar(_gravar(tmp_path / "x.csv", linhas)))
     assert list(ag["transf"]) == [10, 30] and list(ag["reps"]) == [3, 3]
     assert plots.rotulos(ag) == ["selecao", "selecao #2"]
+
+
+def test_caso_lido_do_caminho_do_runner():
+    li = _juncao("smj", "a", (10, 100))
+    li.update(caminho="caso_d")
+    assert plots.caso_juncao(NS(**{k: str(v) for k, v in li.items()})) == "d"
+
+
+def test_sem_hit_rate_quando_politica_acompanha_algoritmo(tmp_path):
+    linhas = [_juncao("bnl", "a", (10, 100), politica="MRU"), _juncao("smj", "a", (10, 100))]
+    nomes = {f.name for f in plots.gerar_graficos(_gravar(tmp_path / "j.csv", linhas),
+                                                  tmp_path / "plots")}
+    assert "j_hit_rate.png" not in nomes and "j_juncao.png" in nomes

@@ -89,6 +89,9 @@ def caso_juncao(r) -> str:
     Devolve "" para seleções/manutenção e "?" para combinações fora dos casos a–e."""
     if r.operacao != "juncao":
         return ""
+    caminho = str(getattr(r, "caminho", ""))
+    if caminho.startswith("caso_") and len(caminho) == 6:
+        return caminho[-1]  # o runner grava o caso declarado no YAML em `caminho`
     org_m, idx_m, org_d, idx_d = r.org_r, r.idx_r, r.org_s, r.idx_s
     if r.algoritmo == "inl":
         org_m, idx_m, org_d, idx_d = r.org_s, r.idx_s, r.org_r, r.idx_r
@@ -204,6 +207,11 @@ def grafico_hit_rate(ag: pd.DataFrame, destino: Path, exp: str) -> Optional[Path
         return None
     outros = [c for c in _variam(ag, CONFIG[1:]) if c != "politica"]
     grupos = list(ag.groupby(outros, sort=False)) if outros else [((exp,), ag)]
+    # Só compara políticas quando o mesmo ponto foi medido com mais de uma (ex.: no
+    # join_nonunique a política acompanha o algoritmo: não é uma comparação de políticas).
+    grupos = [(k, g) for k, g in grupos if g["politica"].nunique() > 1]
+    if not grupos:
+        return None
     politicas = [p for p in COR_POLITICA if p in set(ag["politica"])] + sorted(
         set(ag["politica"]) - set(COR_POLITICA))
     fig, ax = plt.subplots(figsize=(_largura_fig(len(grupos) * 2), 4.6))
