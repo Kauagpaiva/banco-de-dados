@@ -141,3 +141,11 @@ def test_resumo_fora_da_pasta_aponta_para_plots(tmp_path):
     plots.main([str(pasta), "--resumo", str(tmp_path / "RESUMO.md")])
     md = (tmp_path / "RESUMO.md").read_text(encoding="utf-8")
     assert "](completo/plots/sel_medido_estimado.png)" in md
+
+
+def test_pontos_com_mesma_config_nao_se_fundem(tmp_path):
+    linhas = [_linha(rep=k, leituras=10) for k in (1, 2, 3)]
+    linhas += [_linha(rep=k, leituras=30) for k in (1, 2, 3)]  # mesmo rótulo, outro predicado
+    ag = plots.agregar(plots.carregar(_gravar(tmp_path / "x.csv", linhas)))
+    assert list(ag["transf"]) == [10, 30] and list(ag["reps"]) == [3, 3]
+    assert plots.rotulos(ag) == ["selecao", "selecao #2"]

@@ -60,16 +60,20 @@ def carregar(csv: Path | str) -> pd.DataFrame:
     for c in ("est_transf", "est_seeks", "dif_rel"):
         df[c] = pd.to_numeric(df[c].replace("", None), errors="coerce")
     df["transf"] = df["leituras"] + df["gravacoes"]
+    # O runner grava os pontos em sequência, com `rep` recomeçando em 1. Dois pontos podem
+    # ter as mesmas colunas de configuração (ex.: A1_linear com predicado em CR e em DRE,
+    # cujo campo não vai para o CSV), então o ponto é identificado pela sequência.
+    df["ponto"] = (pd.to_numeric(df["rep"]).diff().fillna(-1) <= 0).cumsum()
     return df
 
 
 def agregar(df: pd.DataFrame) -> pd.DataFrame:
     """1 linha por ponto: média das repetições, nº de repetições e `ok` = todas validadas."""
-    g = df.groupby(list(CONFIG), sort=False, dropna=False)
+    g = df.groupby(["ponto", *CONFIG], sort=False, dropna=False)
     out = g[list(MEDIDAS)].mean()
     out["reps"] = g.size()
     out["ok_sqlite"] = g["ok_sqlite"].agg(lambda s: bool(s.notna().all() and s.all()))
-    out = out.reset_index()
+    out = out.reset_index().drop(columns="ponto")
     out["caso"] = [caso_juncao(r) for r in out.itertuples()]
     return out
 
@@ -112,12 +116,22 @@ def rotulos(ag: pd.DataFrame, colunas: Sequence[str] = CONFIG[1:]) -> list[str]:
     """Rótulo curto de cada ponto: só as colunas de configuração que variam no experimento."""
     var = _variam(ag, colunas)
     if not var:
-        return [str(r["operacao"]) for _, r in ag.iterrows()]
+        return _sem_repeticao([str(r["operacao"]) for _, r in ag.iterrows()])
     saida = []
     for _, r in ag.iterrows():
         partes = [_fmt(c, r[c]) for c in var if str(r[c]) not in ("", "-")]
         saida.append(" ".join(dict.fromkeys(partes)))  # seleção: algoritmo == caminho
-    return saida
+    return _sem_repeticao(saida)
+
+
+def _sem_repeticao(labs: list[str]) -> list[str]:
+    """Pontos distintos com o mesmo rótulo (campo do predicado fora do CSV) ganham `#k`."""
+    vistos: dict[str, int] = {}
+    out = []
+    for lab in labs:
+        vistos[lab] = vistos.get(lab, 0) + 1
+        out.append(lab if vistos[lab] == 1 else f"{lab} #{vistos[lab]}")
+    return out
 
 
 def _fmt(col: str, v) -> str:
