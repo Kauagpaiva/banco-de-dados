@@ -76,20 +76,28 @@ def test_a2_bplus_primaria_igual_altura(base):
         assert m.seeks == est["seeks"]
 
 
+@pytest.mark.parametrize("op", ["<=", ">="])
 @pytest.mark.parametrize("frac", [0.01, 0.5])
-def test_a5_bplus_faixa_limitada_pelo_modelo(base, frac):
-    """A5 (DRE ≤ v): hi + ⌈sc/fr⌉. O fr do catálogo é a média sobre **todos** os blocos da B+
-    (folhas + internos), menor que o fr das folhas ⇒ o modelo superestima um pouco."""
+def test_a5_bplus_faixa_limitada_pelo_modelo(base, frac, op):
+    """A5: hi + ⌈sc/fr⌉ (o modelo é limite superior). Divergências esperadas:
+    - o fr do catálogo é a média sobre **todos** os blocos da B+ (folhas + internos), menor que o
+      fr das folhas ⇒ ⌈sc/fr⌉ superestima as folhas lidas;
+    - `DRE ≤ v` começa na folha mais à esquerda (ponteiro guardado no cabeçalho) e não desce a
+      árvore ⇒ não paga os hi−1 nós internos; `DRE ≥ v` desce (paga hi)."""
     am = base.aluno_bplus
     info = base.info(am)
     dres = sorted(r["DRE"] for r in base.alunos)
-    v = dres[max(0, int(len(dres) * frac) - 1)]
-    m = medir(base.ctx, lambda: selection.select(base.ctx, am, Predicado("DRE", "<=", v), "A5"))
+    k = max(1, int(len(dres) * frac))
+    v = dres[k - 1] if op == "<=" else dres[len(dres) - k]
+    m = medir(base.ctx, lambda: selection.select(base.ctx, am, Predicado("DRE", op, v), "A5"))
     est = cost_model.custo_selecao("A5", info, indice=_idx(info, "DRE", True), sc=m.tuplas)
-    assert m.tuplas == sum(1 for d in dres if d <= v)
+    assert m.tuplas == k
     assert m.transf_modelo <= est["transferencias"]
-    assert cost_model.comparar({"transferencias": m.transf_modelo, "seeks": m.seeks},
-                               est)["dif_rel_transf"] >= -0.4
+    folhas_min = 1 if frac < 0.5 else 2
+    assert m.transf_modelo >= (folhas_min if op == "<=" else am.tabela.altura() - 1 + folhas_min)
+    if frac >= 0.5:      # faixa grande: a superestimativa do fr fica limitada
+        assert cost_model.comparar({"transferencias": m.transf_modelo, "seeks": m.seeks},
+                                   est)["dif_rel_transf"] >= -0.4
 
 
 def test_hash_primario_media_ate_1_mais_cadeia(base):
@@ -136,28 +144,46 @@ def test_external_sort(base, M):
     m = medir(base.ctx, lambda: sort.external_sort(base.ctx, am.tabela, ESQUEMAS["Aluno"], "nome", M=M))
     est = cost_model.custo_sort(info.br, M)["transferencias"] + info.br
     assert m.tuplas == info.nr
-    assert m.transf_modelo == est
+    # Divergência esperada: o último bloco de cada run fica parcialmente cheio, então os runs
+    # somam um pouco mais que b blocos (cada bloco extra é gravado e relido).
+    assert 0 <= m.transf_modelo - est <= 2 * math.ceil(info.br / M)
 
 
 # =========================================================================== BNL (15.5.2)
 @pytest.mark.parametrize("M", [3, 4, 6, 8])
 def test_bnl_interna_relida_por_bloco_da_externa(base, M):
-    """Aluno (externa) ⋈ Inscricao (interna): ⌈br/(M−2)⌉·bs + br; a interna é lida exatamente
-    ⌈br/(M−2)⌉·bs vezes (E11, critério de aceite)."""
+    """Aluno (externa forçada) ⋈ Inscricao (interna): ⌈br/(M−2)⌉·bs + br; a interna é lida
+    exatamente ⌈br/(M−2)⌉·bs vezes (E11, critério de aceite).
+
+    Com externa forçada o executor **não** guarda a interna em memória mesmo quando bs ≤ M−2;
+    o "melhor caso" br+bs do `custo_bnl` só vale quando a relação que cabe é a externa
+    (`externa='auto'`, teste abaixo). Por isso aqui comparamos com a fórmula geral."""
     r, s = base.aluno_heap, base.inscricao_heap
     ir, is_ = base.info(r), base.info(s)
     m = medir(base.ctx, lambda: join_bnl.block_nested_loop(base.ctx, r, s, CondJuncao("DRE", "DRE"),
                                                            M=M, externa="r"))
-    est = cost_model.custo_bnl(ir, is_, M)
-    assert m.transf_modelo == est["transferencias"]
-    fid_s = s.tabela._fid if hasattr(s.tabela, "_fid") else None
-    if fid_s is not None and is_.br > M - 2:
-        assert m.leituras_por_fid[fid_s] == math.ceil(ir.br / (M - 2)) * is_.br
+    blocos_ext = math.ceil(ir.br / (M - 2))
+    assert m.transf_modelo == blocos_ext * is_.br + ir.br
+    if is_.br > M - 2:
+        assert m.transf_modelo == cost_model.custo_bnl(ir, is_, M)["transferencias"]
+    assert m.leituras_por_fid[s.tabela.fid] == blocos_ext * is_.br
+    assert m.leituras_por_fid[r.tabela.fid] == ir.br
+
+
+@pytest.mark.parametrize("M", [3, 8])
+def test_bnl_auto_menor_externa(base, M):
+    """`externa='auto'` escolhe a menor (Inscricao) como externa; com M=8 ela cabe em M−2 ⇒ br+bs."""
+    r, s = base.aluno_heap, base.inscricao_heap
+    ir, is_ = base.info(r), base.info(s)
+    m = medir(base.ctx, lambda: join_bnl.block_nested_loop(base.ctx, r, s, CondJuncao("DRE", "DRE"),
+                                                           M=M, externa="auto"))
+    assert m.tuplas == is_.nr
+    assert m.transf_modelo == cost_model.custo_bnl(is_, ir, M)["transferencias"]
 
 
 @pytest.mark.xfail(strict=True, reason="M2/M1: página de rascunho custa I/O (free list do disco) — "
                                        "ver ia_log/code_review/M10.md [E13-val] rascunho")
-@pytest.mark.parametrize("M", [4, 8])
+@pytest.mark.parametrize("M", [4, 6])
 def test_bnl_medido_bruto_igual_estimado(base, M):
     """Sem descontar o rascunho: M−2 páginas de memória não deveriam gerar transferências."""
     r, s = base.aluno_heap, base.inscricao_heap
@@ -212,11 +238,12 @@ def test_smj_dentro_de_20pct(base, M):
 
 
 # =========================================================================== hash join (15.5.5)
-@pytest.mark.parametrize("M,nh", [(6, 3), (8, 3)])
+@pytest.mark.parametrize("M,nh", [(6, 3), (6, 4), (6, 5)])
 def test_hash_join_sem_recursao(base, M, nh):
-    """Build = menor (Inscricao, s no modelo), probe = Aluno; nh fixo nos dois lados.
-    Modelo: 3(br+bs) + 4·nh (blocos parcialmente cheios). O medido ainda soma a leitura extra
-    que `_particao_cabe` faz da build input inteira para decidir se ela cabe (defeito M5J)."""
+    """Build = menor (Inscricao, `s` no modelo), probe = Aluno; mesmo nh nos dois lados.
+    Modelo (sem recursão): 3(br+bs) + 4·nh, onde 4·nh é o pior caso dos blocos parcialmente
+    cheios. Medido fica entre 3(br+bs) e o modelo + 10% (cabeçalhos/rascunho já descontados;
+    resta a releitura das partições pelo teste "a partição cabe?" do executor)."""
     build, probe = base.inscricao_heap, base.aluno_heap
     ib, ip = base.info(build), base.info(probe)
     m = medir(base.ctx, lambda: join_hash.hash_join(base.ctx, probe, build, CondJuncao("DRE", "DRE"),
@@ -224,7 +251,19 @@ def test_hash_join_sem_recursao(base, M, nh):
     d = cost_model.detalhar_hash_join(ip, ib, M, nh=nh)
     assert d["modo"] == "simples"
     assert m.tuplas == ib.nr
-    # o modelo com o termo 4·nh é um limite superior das partições; o medido fica no máximo
-    # uma leitura extra da build (decisão "cabe?") + uma por partição acima dele.
-    assert m.transf_modelo <= d["transferencias"] + ib.br + nh * math.ceil(ib.br / nh + 1)
-    assert m.transf_modelo >= d["transferencias"] - d["parciais_transf"]
+    assert d["transferencias"] - d["parciais_transf"] <= m.transf_modelo <= 1.10 * d["transferencias"]
+    assert m.leituras_por_fid[probe.tabela.fid] == ip.br     # probe lida uma vez (particionamento)
+
+
+def test_hash_join_recursao_nao_prevista_pelo_modelo(base):
+    """M=4, nh=3: o modelo diz "sem recursão" (nh·bb < M), mas o executor reparticiona porque
+    o teste "cabe em M−2?" usa o **maior** registro do bloco × nº de registros (conservador).
+    Divergência esperada e documentada (docs/decisoes/M10.md): medido > modelo."""
+    build, probe = base.inscricao_heap, base.aluno_heap
+    ib, ip = base.info(build), base.info(probe)
+    m = medir(base.ctx, lambda: join_hash.hash_join(base.ctx, probe, build, CondJuncao("DRE", "DRE"),
+                                                    M=4, nh=3))
+    d = cost_model.detalhar_hash_join(ip, ib, 4, nh=3)
+    assert d["modo"] == "simples"
+    assert m.tuplas == ib.nr
+    assert m.transf_modelo > d["transferencias"]
