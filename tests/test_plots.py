@@ -178,3 +178,8 @@ def test_juncao_nao_faz_media_entre_block_sizes(tmp_path, monkeypatch):
     plots.grafico_juncao(plots.agregar(plots.carregar(_gravar(tmp_path / "j.csv", linhas))),
                          tmp_path, "j")
     assert sorted(capturado["alturas"]) == [110.0, 440.0]
+
+
+def test_tabela_md_inteiros_e_nan():
+    md = plots.tabela_md(pd.DataFrame({"a": [100000.0, float("nan"), 1234.5]}))
+    assert md.splitlines()[2:] == ["| 100 000 |", "| - |", "| 1 234.5 |"]

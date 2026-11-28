@@ -314,6 +314,10 @@ def tabela_md(df: pd.DataFrame) -> str:
     """DataFrame → tabela Markdown (sem depender do pacote `tabulate`)."""
     def cel(v) -> str:
         if isinstance(v, float):
+            if v != v:  # NaN
+                return "-"
+            if v.is_integer():
+                return f"{int(v):,}".replace(",", " ")
             return f"{v:.4g}" if abs(v) < 1 else f"{v:,.1f}".replace(",", " ")
         return str(v).replace("|", "\\|")
     linhas = ["| " + " | ".join(cel(c) for c in df.columns) + " |",
@@ -358,7 +362,7 @@ def gerar_resumo(pasta: Path | str, destino: Path | str | None = None, *,
         oc = csv.with_name(f"{csv.stem}_ocupacao.csv")
         if oc.exists():
             blocos += [f"### {csv.stem} — ocupação (blocos)", "", tabela_md(pd.read_csv(oc)
-                       .drop(columns=["exp"])), ""]
+                       .drop(columns=["exp"]).drop_duplicates()), ""]
         plots = sorted(pasta_plots.glob(f"{csv.stem}_*.png"))
         if plots:
             blocos += [" ".join(f"![{p.stem}]({_rel(p, destino.parent)})" for p in plots), ""]
