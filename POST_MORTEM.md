@@ -11,15 +11,16 @@ Rodrigo Melo Dias (119048189) · Ramon Silva Ramirez (111205591)
 
 ## Resumo crítico
 
-Cinco pessoas, cinco IAs, um módulo cada, integração por `main`. Dos **24 achados** registrados em `ia_log/code_review/`,
-**15 foram em código de produção** e **9 em testes** (os testes gerados pela IA também estavam errados). O que a IA errou **não** foi
+Cinco pessoas, cinco IAs, um módulo cada, integração por `main`. Dos **37 achados** registrados em `ia_log/code_review/`,
+**21 foram em código de produção** e **16 em testes** (os testes gerados pela IA também estavam errados — 7 deles no M10, em testes de integração). O que a IA errou **não** foi
 o que o enunciado (§7.1) mais temia — nenhuma leitura fora do Buffer Pool, nenhum `pin` sem `unpin`, B+ com as invariantes íntegras,
 hash com a cadeia de overflow correta —, em boa parte porque essas regras estavam **escritas no prompt de contexto** (`CLAUDE.md`) e
 porque havia testes e uma fixture (`assert_no_pins()`) que as impõem. (Ressalva: a regra explícita "memória ≤ M páginas" **foi** violada em 3 lugares;
 regra escrita não basta quando a violação nasce dentro de uma abstração.) Os erros da IA concentraram-se em quatro famílias:
 
 1. **Custos de E/S escondidos pela abstração** — o merge externo pinava páginas demais e fazia a página de saída ir e voltar ao disco
-   (+66 % de transferências no caso medido). O código era *correto* (a saída ordenava) e *lento*.
+   (+66 % de transferências no caso medido). O código era *correto* (a saída ordenava) e *lento*. O M10 achou mais dois do mesmo tipo **entre módulos**, com um espião de I/O:
+   a página de rascunho gerava leitura/escrita de disco ao ser liberada e realocada (inflaria ~M transferências por operação) e o SMJ criava 2 arquivos temporários por grupo de chaves.
 2. **Memória sem querer** — um `list(...)` sobre o arquivo inteiro dentro de `reorganize()`, num projeto cujo critério é não passar de M páginas.
 3. **Metodologia de medição** — "cold start" que não era frio (estado físico do braço do disco e *free list*), e uma manutenção cujas gravações
    não entravam na conta (dirty sem *flush* dentro da medição). Números plausíveis, porém errados.
@@ -168,8 +169,9 @@ com o `RecordCodec`/`SlottedPage` reais — a investigar junto com o teste lento
 - **Tags `raw-Exx`** tornam a análise bruto × corrigido reproduzível por comando — foi isso que permitiu a tabela 3.1.
 
 **O que a IA fez mal**
-- Escreveu **testes errados** (9 de 24 achados): asserção vazia que sempre passava (M5), limiar sem considerar o fator de carga (M4), fixture que reutilizava RIDs que mudam em split (M0),
-  expectativa copiada de uma errata do livro (M6). Um teste errado é pior que nenhum: dá confiança falsa.
+- Escreveu **testes errados** (16 de 37 achados): asserção vazia que sempre passava (M5), limiar sem considerar o fator de carga (M4), fixture que reutilizava RIDs que mudam em split (M0),
+  expectativa copiada de uma errata do livro (M6), `hasattr(_fid)` que tornava a checagem um *no-op* silencioso (M10, mesmo padrão da asserção vazia do M5), `set_policy` chamado sem a área
+  porque a IA "supôs" uma assinatura sem conferir o contrato (M10). Um teste errado é pior que nenhum: dá confiança falsa.
 - Subestimou **custo de E/S** (A) e **memória** (B): a abstração escondeu o problema; só um teste de *custo* ou a leitura crítica o revelou.
 - Produziu números plausíveis e errados em **medição** (C) e **calibração** (D) — onde nenhum teste de correção funcional pega.
 - **Revisão da própria IA também erra:** na M3, a auto-revisão acusou "variáveis não inicializadas" em `update`; ao reler, era **falso positivo** (o uso estava dentro do ramo onde são atribuídas).
