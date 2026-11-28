@@ -213,7 +213,7 @@ def test_item8_lista_livre_sem_operacoes_O_n_na_cabeca(bm):
 @pytest.mark.xfail(strict=True, reason="M1: prefetch expulsa páginas que ele mesmo acabou de ler "
                                        "(buffer_manager.py:93-100); ver ia_log/code_review/M1.md [RC por P5]")
 @pytest.mark.parametrize("politica", ["LRU", "MRU", "FIFO", "CLOCK"])
-def test_item8_prefetch_nao_relê_o_que_ja_leu(novo_bm, politica):
+def test_item8_prefetch_nao_rele_o_que_ja_leu(novo_bm, politica):
     """Varredura sequencial de 6 blocos com prefetch=3 numa área de 3 quadros: cada bloco
     deveria ser lido 1 vez. O prefetch não deveria escolher como vítima uma página trazida pelo
     próprio prefetch e ainda não usada (deveria parar, como já faz quando não há vítima)."""
