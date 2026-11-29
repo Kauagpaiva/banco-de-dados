@@ -56,7 +56,8 @@ class _Aberto:
         self.caminho = caminho
         self.fh = fh
         self.hdr = hdr                    # tipo_org, num_alocados, proximo, livre, extent, meta
-        self.livres = livres              # ordem da cadeia: livres[0] == hdr['livre']
+        # pilha com o topo no FIM: livres[-1] == hdr['livre'] (append/pop O(1); RC por P5)
+        self.livres = livres
         self.livres_set = set(livres)
         self.hdr_dirty = False
 
@@ -212,6 +213,7 @@ class FileManager(FileManagerAPI):
             bno = prox
         if len(livres) != a.hdr["num_livres"]:
             raise StorageError(f"{a.nome}: num_livres do cabeçalho não bate com a lista")
+        livres.reverse()                          # cabeça da cadeia no fim (topo da pilha)
         return livres
 
     def exists(self, nome: str) -> bool:
@@ -276,13 +278,13 @@ class FileManager(FileManagerAPI):
     def allocate_block(self, fid: int) -> int:
         a = self._arq(fid)
         h = a.hdr
-        if a.livres:                              # reuso: cabeça da lista livre
-            bno = a.livres[0]
+        if a.livres:                              # reuso: cabeça da lista livre (topo da pilha)
+            bno = a.livres[-1]
             magic, prox = LIVRE.unpack_from(self._ler_fisico(a, fid, bno), 0)
-            esperado = a.livres[1] if len(a.livres) > 1 else 0
+            esperado = a.livres[-2] if len(a.livres) > 1 else 0
             if magic != MAGIC_LIVRE or prox != esperado:
                 raise StorageError(f"{a.nome}: lista livre corrompida no bloco {bno}")
-            a.livres.pop(0)
+            a.livres.pop()
             a.livres_set.discard(bno)
             h["livre"] = prox
             h["num_livres"] -= 1
@@ -301,7 +303,7 @@ class FileManager(FileManagerAPI):
         h = a.hdr
         marca = LIVRE.pack(MAGIC_LIVRE, h["livre"]).ljust(self.block_size, b"\0")
         self._gravar_fisico(a, fid, bno, marca)
-        a.livres.insert(0, bno)
+        a.livres.append(bno)
         a.livres_set.add(bno)
         h["livre"] = bno
         h["num_livres"] += 1
