@@ -56,7 +56,8 @@ class _Aberto:
         self.caminho = caminho
         self.fh = fh
         self.hdr = hdr                    # tipo_org, num_alocados, proximo, livre, extent, meta
-        self.livres = livres              # ordem da cadeia: livres[0] == hdr['livre']
+        # pilha com o topo no FIM: livres[-1] == hdr['livre'] (append/pop O(1); RC por P5)
+        self.livres = livres
         self.livres_set = set(livres)
         self.hdr_dirty = False
 
@@ -212,6 +213,7 @@ class FileManager(FileManagerAPI):
             bno = prox
         if len(livres) != a.hdr["num_livres"]:
             raise StorageError(f"{a.nome}: num_livres do cabeçalho não bate com a lista")
+        livres.reverse()                          # cabeça da cadeia no fim (topo da pilha)
         return livres
 
     def exists(self, nome: str) -> bool:
@@ -273,16 +275,23 @@ class FileManager(FileManagerAPI):
         a = self._arq(fid)
         return isinstance(bno, int) and 1 <= bno < a.hdr["proximo"] and bno not in a.livres_set
 
-    def allocate_block(self, fid: int) -> int:
+    def proximo_livre(self, fid: int) -> int | None:
+        """Extra (uso do BufferManager): bloco que o próximo `allocate_block` reusará, ou None."""
+        a = self._arq(fid)
+        return a.livres[-1] if a.livres else None
+
+    def allocate_block(self, fid: int, cabeca: bytes | None = None) -> int:
+        """Reusa a cabeça da lista livre ou o próximo bloco. **Sem I/O**: o próximo da cadeia vem
+        do espelho em memória (validado contra o disco no `open`) — E15-4. `cabeca` = conteúdo do
+        bloco da cabeça já em memória (quadro residente no buffer): se dado, confere a marca."""
         a = self._arq(fid)
         h = a.hdr
-        if a.livres:                              # reuso: cabeça da lista livre
-            bno = a.livres[0]
-            magic, prox = LIVRE.unpack_from(self._ler_fisico(a, fid, bno), 0)
-            esperado = a.livres[1] if len(a.livres) > 1 else 0
-            if magic != MAGIC_LIVRE or prox != esperado:
+        if a.livres:                              # reuso: cabeça da lista livre (topo da pilha)
+            bno = a.livres[-1]
+            prox = a.livres[-2] if len(a.livres) > 1 else 0
+            if cabeca is not None and LIVRE.unpack_from(cabeca, 0) != (MAGIC_LIVRE, prox):
                 raise StorageError(f"{a.nome}: lista livre corrompida no bloco {bno}")
-            a.livres.pop(0)
+            a.livres.pop()
             a.livres_set.discard(bno)
             h["livre"] = prox
             h["num_livres"] -= 1
@@ -295,17 +304,31 @@ class FileManager(FileManagerAPI):
         a.hdr_dirty = True
         return bno
 
-    def free_block(self, fid: int, bno: int) -> None:
+    def free_block(self, fid: int, bno: int, gravar: bool = True) -> bytes:
+        """Põe `bno` na cabeça da lista livre e devolve a marca 'LIVR'+próximo (bloco inteiro).
+        `gravar=False` (uso do BufferManager): a marca não é gravada aqui — quem chama a mantém
+        num quadro dirty e a grava depois com `gravar_livre` (E15-3)."""
         a = self._arq(fid)
         self._checar_bloco(a, bno)
         h = a.hdr
         marca = LIVRE.pack(MAGIC_LIVRE, h["livre"]).ljust(self.block_size, b"\0")
-        self._gravar_fisico(a, fid, bno, marca)
-        a.livres.insert(0, bno)
+        if gravar:
+            self._gravar_fisico(a, fid, bno, marca)
+        a.livres.append(bno)
         a.livres_set.add(bno)
         h["livre"] = bno
         h["num_livres"] += 1
         a.hdr_dirty = True
+        return marca
+
+    def gravar_livre(self, fid: int, bno: int, dados: bytes) -> None:
+        """Extra (uso do BufferManager): grava a marca de um bloco que ESTÁ na lista livre."""
+        a = self._arq(fid)
+        if bno not in a.livres_set:
+            raise StorageError(f"{a.nome}: gravar_livre de bloco fora da lista livre: {bno}")
+        if len(dados) != self.block_size or LIVRE.unpack_from(dados, 0)[0] != MAGIC_LIVRE:
+            raise StorageError(f"{a.nome}: marca de bloco livre inválida no bloco {bno}")
+        self._gravar_fisico(a, fid, bno, bytes(dados))
 
     def num_blocks(self, fid: int) -> int:
         h = self._arq(fid).hdr

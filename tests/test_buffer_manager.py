@@ -277,18 +277,76 @@ def test_new_page_nao_conta_request_nem_leitura(bm):
 
 
 # ------------------------------------------------------------ free/delete
-def test_free_page_descarta_sem_gravar_e_reusa(bm):
+def test_free_page_residente_e_reuso_sem_io(bm):
+    """E15-3: página residente liberada guarda a marca no quadro; reusada antes de sair do
+    pool → nenhuma transferência (caso das páginas de rascunho da memória de trabalho)."""
     fid, b = _arquivo(bm, 3)
     with bm.page(fid, b[1], dirty=True):
         pass
     bm.reset_stats()
     bm.free_page(fid, b[1])
-    assert bm.stats()["writes"] == 1     # só a marca de bloco livre do FileManager
+    assert bm.stats()["transferencias"] == 0
     assert bm.num_blocks(fid) == 2
     with pytest.raises(StorageError):
-        bm.pin(fid, b[1])                # bloco livre
+        bm.pin(fid, b[1])                # bloco livre (quadro residente com a marca)
+    with pytest.raises(StorageError):
+        bm.free_page(fid, b[1])          # double free
+    with bm.fresh_page(fid) as fr:
+        assert fr.bno == b[1] and fr.data == bytearray(bm.block_size)
+    assert bm.stats()["transferencias"] == 0
+
+
+def test_free_page_nao_residente_custa_1_escrita_e_reuso_nada(bm):
+    fid, b = _arquivo(bm, 3)             # pool vazio após drop_all
+    bm.free_page(fid, b[1])
+    assert (bm.stats()["writes"], bm.stats()["reads"]) == (1, 0)
     with bm.fresh_page(fid) as fr:
         assert fr.bno == b[1]
+    assert bm.stats()["reads"] == 0      # E15-4: próximo da cadeia vem do espelho
+
+
+def test_ciclo_rascunho_sem_io(bm):
+    """Padrão de `pin_work_page`/`unpin_work_page`: new_page → unpin → free_page, repetido."""
+    fid = bm.create("rasc", "temp")
+    bm.reset_stats()
+    for _ in range(20):
+        frs = [bm.new_page(fid, "trabalho") for _ in range(4)]
+        for fr in frs:
+            bm.unpin(fr)
+            bm.free_page(fr.fid, fr.bno)
+    assert bm.stats()["transferencias"] == 0
+    assert bm.num_blocks(fid) == 0 and bm.header(fid)["proximo"] == 5
+
+
+def test_marca_de_bloco_livre_vai_ao_disco_na_expulsao(bm):
+    fid, b = _arquivo(bm, 5)
+    with bm.page(fid, b[0]):
+        pass
+    bm.free_page(fid, b[0])              # marca só no quadro (próxima vítima)
+    bm.reset_stats()
+    _acessar(bm, fid, b[1:4])            # 3 misses na área de 3: o 1º expulsa o quadro livre
+    st = bm.stats()
+    assert st["writes"] == 1 and st["dirty_evictions"] == 1
+    bm.close(fid)                        # reabrir percorre a cadeia no disco: marca válida
+    fid = bm.open("t")
+    assert bm.num_blocks(fid) == 4
+    with bm.fresh_page(fid) as fr:
+        assert fr.bno == b[0]
+
+
+def test_marcas_pendentes_persistem_no_close(bm):
+    fid, b = _arquivo(bm, 4)
+    _acessar(bm, fid, b[:3])
+    for x in b[:3]:
+        bm.free_page(fid, x)             # 3 marcas só nos quadros
+    bm.close(fid)                        # grava as marcas e o cabeçalho
+    fid = bm.open("t")                   # open valida a cadeia inteira (lança se corrompida)
+    assert bm.num_blocks(fid) == 1
+    novos = []
+    for _ in range(3):
+        with bm.fresh_page(fid) as fr:
+            novos.append(fr.bno)
+    assert sorted(novos) == sorted(b[:3])
 
 
 def test_delete_descarta_paginas(bm):

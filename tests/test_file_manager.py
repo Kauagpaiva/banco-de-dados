@@ -114,13 +114,14 @@ def test_reuso_de_bloco_liberado(fm):
 
 
 def test_lista_livre_custa_io(fm):
-    """Liberar grava o ponteiro no bloco (1 escrita); reusar lê o próximo (1 leitura)."""
+    """Liberar grava o ponteiro no bloco (1 escrita); reusar não lê: o próximo vem do espelho
+    validado no `open` (E15-4, antes era 1 leitura)."""
     fid, b = _novo_com(fm, "t", 3)
     fm.reset_io_stats()
     fm.free_block(fid, b[0])
     assert fm.io_stats()["writes"] == 1
     fm.allocate_block(fid)
-    assert fm.io_stats()["reads"] == 1
+    assert fm.io_stats()["reads"] == 0
     fm.reset_io_stats()
     fm.allocate_block(fid)                         # bloco novo: nenhum I/O
     assert fm.io_stats()["reads"] == fm.io_stats()["writes"] == 0
