@@ -181,9 +181,7 @@ def test_bnl_auto_menor_externa(base, M):
     assert m.transf_modelo == cost_model.custo_bnl(is_, ir, M)["transferencias"]
 
 
-@pytest.mark.xfail(strict=True, reason="M2/M1: página de rascunho custa I/O (free list do disco) — "
-                                       "ver ia_log/code_review/M10.md [E13-val] rascunho")
-@pytest.mark.parametrize("M", [4, 6])
+@pytest.mark.parametrize("M", [4, 6])   # xfail removido: rascunho sem I/O desde M1/E15-3,4
 def test_bnl_medido_bruto_igual_estimado(base, M):
     """Sem descontar o rascunho: M−2 páginas de memória não deveriam gerar transferências."""
     r, s = base.aluno_heap, base.inscricao_heap

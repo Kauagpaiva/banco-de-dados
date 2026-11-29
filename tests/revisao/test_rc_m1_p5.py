@@ -1,8 +1,8 @@
 """E15 — [RC por P5] revisão do M1 (FileManager + BufferManager + políticas), checklist 7.1.
 
 Teste normal = item verificado (o teste comprova que o defeito não existe).
-`xfail(strict=True)` = defeito reproduzido; a correção é do dono (P1). Quando corrigido, o
-xfail vira XPASS e a suíte falha — sinal para remover o marcador.
+`xfail(strict=True)` = defeito reproduzido; a correção é do dono (P1). Os 2 defeitos foram
+corrigidos pelo P1 (`fix(E15)`, 2026-11-29) e os marcadores removidos.
 Registro dos achados: `ia_log/code_review/M1.md` › "Checklist 7.1 — [RC por P5]".
 """
 import ast
@@ -193,8 +193,6 @@ class _ListaEspia(list):
         return super().insert(i, x)
 
 
-@pytest.mark.xfail(strict=True, reason="M1: lista livre em memória usa insert(0)/pop(0) — O(n) por "
-                                       "free/allocate (file_manager.py:285,304); ver ia_log/code_review/M1.md [RC por P5]")
 def test_item8_lista_livre_sem_operacoes_O_n_na_cabeca(bm):
     """N frees seguidos de N reusos: com pilha no fim da lista seriam O(1) cada; com
     insert(0)/pop(0) cada um move a lista inteira → O(N²) num delete/insert em massa."""
@@ -210,8 +208,6 @@ def test_item8_lista_livre_sem_operacoes_O_n_na_cabeca(bm):
     assert a.livres.ops_cabeca == 0
 
 
-@pytest.mark.xfail(strict=True, reason="M1: prefetch expulsa páginas que ele mesmo acabou de ler "
-                                       "(buffer_manager.py:93-100); ver ia_log/code_review/M1.md [RC por P5]")
 @pytest.mark.parametrize("politica", ["LRU", "MRU", "FIFO", "CLOCK"])
 def test_item8_prefetch_nao_rele_o_que_ja_leu(novo_bm, politica):
     """Varredura sequencial de 6 blocos com prefetch=3 numa área de 3 quadros: cada bloco
