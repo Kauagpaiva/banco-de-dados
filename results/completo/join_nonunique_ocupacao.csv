@@ -1,0 +1,10 @@
+exp,tabela,metodo,estrutura,momento,dados,overflow,indice,total,registros
+join_nonunique,Turma,Turma_bplus,organizacao,carga,221,0,1,222,8000
+join_nonunique,Aluno,Aluno_bplus,organizacao,carga,1302,0,6,1308,20000
+join_nonunique,Turma,Turma_bplus,organizacao,carga,221,0,1,222,8000
+join_nonunique,Aluno,Aluno_bplus_prof,organizacao,carga,1302,0,6,1308,20000
+join_nonunique,Aluno,Aluno_bplus_prof,indice(prof_orientador),carga,0,0,2032,2032,
+join_nonunique,Turma,Turma_bplus_prof,organizacao,carga,221,0,1,222,8000
+join_nonunique,Turma,Turma_bplus_prof,indice(professor),carga,0,0,2033,2033,
+join_nonunique,Aluno,Aluno_bplus_prof,organizacao,carga,1302,0,6,1308,20000
+join_nonunique,Aluno,Aluno_bplus_prof,indice(prof_orientador),carga,0,0,2032,2032,

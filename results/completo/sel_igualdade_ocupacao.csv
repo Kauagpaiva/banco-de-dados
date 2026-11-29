@@ -1,0 +1,8 @@
+exp,tabela,metodo,estrutura,momento,dados,overflow,indice,total,registros
+sel_igualdade,Aluno,heap,organizacao,carga,1022,0,0,1022,20000
+sel_igualdade,Aluno,bplus_DRE,organizacao,carga,1302,0,6,1308,20000
+sel_igualdade,Aluno,hash_DRE,organizacao,carga,2500,0,0,2500,20000
+sel_igualdade,Aluno,heap_hashidx,organizacao,carga,1022,0,0,1022,20000
+sel_igualdade,Aluno,heap_hashidx,indice(DRE),carga,0,0,142,142,
+sel_igualdade,Aluno,heap_bplusidx,organizacao,carga,1022,0,0,1022,20000
+sel_igualdade,Aluno,heap_bplusidx,indice(DRE),carga,0,0,20096,20096,

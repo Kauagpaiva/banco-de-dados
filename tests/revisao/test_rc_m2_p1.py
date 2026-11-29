@@ -167,8 +167,6 @@ def test_item7_heap_grande_fecha_e_reabre(tmp_path):
 
 
 # ===================================================== 8. eficiência / vazamentos
-@pytest.mark.xfail(strict=True, reason="M2: HeapFile._append pina TODOS os blocos a cada insert (ignora "
-                                       "_espaco_livre) — carga O(n·b); ver ia_log/code_review/M2.md [RC por P1]")
 def test_item8_insert_no_heap_nao_varre_o_arquivo(ctx_real):
     """Silberschatz 13.3.1: insere no último bloco/num bloco com espaço (mapa de espaço livre).
     Com 30 blocos cheios, 1 insert deveria custar ≤ 2 requests — hoje custa ~30."""
@@ -194,9 +192,6 @@ class _SlotEspiao:
         return self.real.pack_into(*a)
 
 
-@pytest.mark.xfail(strict=True, reason="M2: toda operação da SlottedPage decodifica e copia a página inteira "
-                                       "(_ler_slots) — get O(n), scan da página O(n²); ver "
-                                       "ia_log/code_review/M2.md [RC por P1]")
 def test_item8_get_de_um_slot_nao_le_a_pagina_inteira(monkeypatch):
     buf = bytearray(4096)
     SlottedPage.format(buf)

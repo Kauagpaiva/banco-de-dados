@@ -1,0 +1,10 @@
+exp,tabela,metodo,estrutura,momento,dados,overflow,indice,total,registros
+block_size,Aluno,heap,organizacao,carga,2075,0,0,2075,20000
+block_size,Aluno,heap,organizacao,carga,1022,0,0,1022,20000
+block_size,Aluno,heap,organizacao,carga,507,0,0,507,20000
+block_size,Aluno,heap,organizacao,carga,2075,0,0,2075,20000
+block_size,Inscricao_Aluno_Turma,heap,organizacao,carga,1429,0,0,1429,100000
+block_size,Aluno,heap,organizacao,carga,1022,0,0,1022,20000
+block_size,Inscricao_Aluno_Turma,heap,organizacao,carga,715,0,0,715,100000
+block_size,Aluno,heap,organizacao,carga,507,0,0,507,20000
+block_size,Inscricao_Aluno_Turma,heap,organizacao,carga,355,0,0,355,100000
