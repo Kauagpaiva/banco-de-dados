@@ -2,7 +2,7 @@
 
 **Avaliação 2 — Indexação e Processamento de Consultas · CDB 2026.2 · UFRJ**
 Grupo: Kauã Gomes de Paiva da Costa (122070496) · Emanuel Cardoso (122033151) · Davi Richards Nascimento (119022078) ·
-Rodrigo Melo Dias (119048189) · Ramon Silva Ramirez (111205591)
+Rodrigo Melo Dias (119048189) · Ramon Silva Ramirez (111205591) · Matheus de Sousa Oliveira (123536584)
 
 > **Estado (28/11/2026):** rascunho do módulo M14 com o que está em `main`. Cada autor deve conferir o trecho do seu módulo.
 > O que depende de módulos não concluídos (M8, M10, M12, M13, RC/E15) está marcado **[PENDENTE]** — nada foi inventado.

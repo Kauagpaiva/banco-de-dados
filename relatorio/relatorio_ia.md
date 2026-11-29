@@ -11,6 +11,7 @@
 | P3 | Davi Richards Nascimento | 119022078 |
 | P4 | Rodrigo Melo Dias | 119048189 |
 | P5 | Ramon Silva Ramirez | 111205591 |
+| Integrante | Matheus de Sousa Oliveira | 123536584 |
 
 Repositório: <https://github.com/Kauagpaiva/banco-de-dados>
 

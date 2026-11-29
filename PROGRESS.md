@@ -12,6 +12,7 @@
 | P3 | Davi Richards Nascimento | 119022078 | |
 | P4 | Rodrigo Melo Dias | 119048189 | |
 | P5 | Ramon Silva Ramirez | 111205591 | |
+| Integrante | Matheus de Sousa Oliveira | 123536584 | |
 
 > Papéis P2–P5 podem ser trocados entre os integrantes; basta ajustar esta tabela.
 
