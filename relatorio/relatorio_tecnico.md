@@ -17,6 +17,7 @@ Professor: Milton R. Ramirez
 | Davi Richards Nascimento | 119022078 |
 | Rodrigo Melo Dias | 119048189 |
 | Ramon Silva Ramirez | 111205591 |
+| Matheus de Sousa Oliveira | 123536584 |
 
 Rio de Janeiro — 2026
 
@@ -24,7 +25,7 @@ Rio de Janeiro — 2026
 
 ---
 
-> **Versão preliminar para revisão — 28/11/2026.** Seções 1–4 fundamentadas na implementação e nas configurações disponíveis. A seção 5 contém exclusivamente resultados do smoke test já versionado, que não substitui a execução final. A seção 6 distingue hipóteses técnicas de recomendações que ainda dependem dos resultados. Base de referência: [main, 934b16db](https://github.com/Kauagpaiva/banco-de-dados/tree/934b16db103d6e853e52d395d0176f2b803f05f5); M8: [PR #16, 629b3f4b](https://github.com/Kauagpaiva/banco-de-dados/tree/629b3f4b39079fdc83f87774aaea3cbf87056511), ainda em revisão. A identificação dos integrantes foi extraída de [PROGRESS.md](../PROGRESS.md).
+> **Versão preliminar para revisão — 28/11/2026.** Seções 1–4 fundamentadas na implementação e nas configurações disponíveis. A seção 5 contém exclusivamente resultados do smoke test já versionado, que não substitui a execução final. A seção 6 distingue hipóteses técnicas de recomendações que ainda dependem dos resultados. Base de referência: [main, 934b16db](https://github.com/Kauagpaiva/banco-de-dados/tree/934b16db103d6e853e52d395d0176f2b803f05f5); M8: [PR #16, 629b3f4b](https://github.com/Kauagpaiva/banco-de-dados/tree/629b3f4b39079fdc83f87774aaea3cbf87056511), ainda em revisão. A identificação dos integrantes segue [PROGRESS.md](../PROGRESS.md), com a inclusão de Matheus de Sousa Oliveira solicitada para a folha de rosto.
 
 ## Introdução
 
