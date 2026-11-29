@@ -22,6 +22,7 @@ from src.storage.file_manager import FileManager
 from src.storage.replacement import criar_politica
 
 _CONTADORES = tuple(k for k in CHAVES_BUFFER if k != "hit_rate")
+_PREFETCH = "prefetch"   # frame.extra: trazido pelo prefetch e ainda não referenciado
 
 
 def _zeros() -> dict[str, int]:
@@ -57,13 +58,16 @@ class BufferManager(BufferManagerAPI):
         del self._areas[fr.area][(fr.fid, fr.bno)]
         del self._tabela[(fr.fid, fr.bno)]
 
-    def _abrir_espaco(self, area: str) -> bool:
+    def _abrir_espaco(self, area: str, poupar_prefetch: bool = False) -> bool:
         """Garante 1 quadro livre na área, expulsando a vítima da política (gravando se dirty).
-        Devolve False se a área está cheia e toda página está pinada."""
+        Devolve False se a área está cheia e toda página está pinada. Com `poupar_prefetch`,
+        páginas trazidas pelo prefetch e ainda não usadas não são candidatas (RC por P5)."""
         quadros = self._areas[area]
         if len(quadros) < self._cap[area]:
             return True
-        v = self._pol[area].victim(list(quadros.values()))
+        candidatos = [f for f in quadros.values()
+                      if not (poupar_prefetch and f.extra.get(_PREFETCH))]
+        v = self._pol[area].victim(candidatos)
         if v is None:
             return False
         if v.pin_count:
@@ -91,13 +95,15 @@ class BufferManager(BufferManagerAPI):
         return True if valido is None else valido(fid, bno)
 
     def _prefetch_apos(self, fid: int, bno: int, area: str) -> None:
-        """Lê antecipadamente até k blocos seguintes (não contam request; I/O conta)."""
+        """Lê antecipadamente até k blocos seguintes (não contam request; I/O conta).
+        Nunca expulsa uma página antecipada ainda não usada: sem outra vítima, para."""
         for b in range(bno + 1, bno + 1 + self._prefetch):
             if (fid, b) in self._tabela:
                 continue
-            if not self._bloco_valido(fid, b) or not self._abrir_espaco(area):
+            if not self._bloco_valido(fid, b) or not self._abrir_espaco(area, poupar_prefetch=True):
                 return
-            self._instalar(fid, b, self.fm.read_block(fid, b), area, pin=0, dirty=False)
+            fr = self._instalar(fid, b, self.fm.read_block(fid, b), area, pin=0, dirty=False)
+            fr.extra[_PREFETCH] = True
 
     def _frames_de(self, fid: int) -> list[Frame]:
         return [f for f in self._tabela.values() if f.fid == fid]
@@ -116,6 +122,7 @@ class BufferManager(BufferManagerAPI):
             st["requests"] += 1
             st["hits"] += 1
             fr.pin_count += 1
+            fr.extra.pop(_PREFETCH, None)
             self._pol[fr.area].on_access(fr)
             return fr
         if not self._bloco_valido(fid, bno):                # antes de expulsar alguém à toa
@@ -195,7 +202,10 @@ class BufferManager(BufferManagerAPI):
             raise StorageError(f"política inválida: {nome!r} (válidas: {POLITICAS_VALIDAS})")
         nova = criar_politica(nome)
         for fr in self._areas[area].values():
-            fr.extra.clear()
+            antecipada = fr.extra.get(_PREFETCH)
+            fr.extra.clear()                # estado da política antiga
+            if antecipada:
+                fr.extra[_PREFETCH] = True
             fr.ref_bit = False
             nova.on_load(fr)
         self._nome_pol[area] = nome
