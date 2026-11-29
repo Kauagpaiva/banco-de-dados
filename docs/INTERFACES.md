@@ -78,7 +78,14 @@
   `temp_file(esquema, prefixo)`, `close()` (apaga temporários).
 - `AccessMethod(tabela, indices: {campo: SecondaryIndex}, descricao)`, `.esquema`, `.indice(campo)`.
 - `access_methods.py` (M8): `EspecIndice(campo, tipo, unique, clustering)`, `EspecMetodo(org, campo, unique, indices, nome)`,
-  `REGISTRY`, `montar(ctx, esquema, espec, *, nr_estimado, nome_arquivo) -> AccessMethod`, `inserir(am, rec)`, `remover(am, rid)`.
+  `REGISTRY`, `montar(ctx, esquema, espec, *, nr_estimado, nome_arquivo) -> AccessMethod`, `inserir(am, rec)`, `remover(am, rid)`,
+  `indexar(am, rid, rec)`.
+  - `REGISTRY` (tabela 4.2 do enunciado, 9 chaves): `heap`, `heap+hash(CPF)`, `heap+bplus(cod_curso)`, `bplus-unique`,
+    `bplus-nonunique`, `bplus+clustering`, `hash-unique`, `hash-nonunique`, `hash+clustering`.
+  - `montar` devolve `MetodoAcesso(AccessMethod)` (extensão aceita na E15): `.ocupacao()` agrega primário + índices
+    (`br` da relação = só o primário, D-M8-9) e `.atualizar_catalogo(ctx)` grava nr/br/V/fr pós-carga.
+  - Referência lógica (D-M8-5, aceita): índice secundário sobre organização B+ guarda `RefPrimaria(valor_org, pk)`
+    (`secondary_bplus.py`), não RID — RIDs da B+ mudam em split (14.4.2); custo extra = descer na B+ primária.
 
 ## src/executor — `contracts.py`, `fachada.py`
 - Todos os operadores: 1º argumento `ctx`; `M=None` → `ctx.work_capacity()`; devolvem `(iterador, Metricas)`,
