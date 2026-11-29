@@ -23,6 +23,8 @@ from src.storage.replacement import criar_politica
 
 _CONTADORES = tuple(k for k in CHAVES_BUFFER if k != "hit_rate")
 _PREFETCH = "prefetch"   # frame.extra: trazido pelo prefetch e ainda não referenciado
+_LIVRE = "livre"         # frame.extra: bloco liberado; o quadro guarda a marca 'LIVR' (E15-3)
+_PRESERVAR = (_PREFETCH, _LIVRE)   # marcas do BM (não da política) mantidas em set_policy
 
 
 def _zeros() -> dict[str, int]:
@@ -49,8 +51,11 @@ class BufferManager(BufferManagerAPI):
             raise StorageError(f"área inexistente: {area!r} (áreas: {list(self._cap)})")
 
     def _gravar(self, fr: Frame) -> None:
-        """Única saída de dados do pool para o disco."""
-        self.fm.write_block(fr.fid, fr.bno, bytes(fr.data))
+        """Única saída de dados do pool para o disco (quadro de bloco livre grava a marca)."""
+        if fr.extra.get(_LIVRE):
+            self.fm.gravar_livre(fr.fid, fr.bno, bytes(fr.data))
+        else:
+            self.fm.write_block(fr.fid, fr.bno, bytes(fr.data))
         fr.dirty = False
 
     def _remover(self, fr: Frame) -> None:
@@ -118,6 +123,8 @@ class BufferManager(BufferManagerAPI):
         self._area_ok(area)
         fr = self._tabela.get((fid, bno))
         if fr is not None:                                  # acerto: conta na área do frame
+            if fr.extra.get(_LIVRE):
+                raise StorageError(f"bloco inválido/livre: fid={fid} bno={bno}")
             st = self._st[fr.area]
             st["requests"] += 1
             st["hits"] += 1
@@ -149,18 +156,39 @@ class BufferManager(BufferManagerAPI):
             self._pol[frame.area].on_unpin(frame, toss or self._toss_padrao)
 
     def new_page(self, fid: int, area: str = "dados") -> Frame:
+        """allocate_block + quadro zerado (dirty). Se o bloco reusado da lista livre ainda está
+        no pool (quadro com a marca 'LIVR'), a cadeia é validada pelo quadro e ele é reaproveitado:
+        nenhuma transferência (E15-3)."""
         self._area_ok(area)
-        self._exigir_espaco(area)          # antes de alocar: sem bloco órfão se o pool estiver cheio
-        bno = self.fm.allocate_block(fid)
+        topo = self.fm.proximo_livre(fid)
+        livre = self._tabela.get((fid, topo)) if topo is not None else None
+        if livre is not None and livre.extra.get(_LIVRE):
+            if livre.area != area:
+                self._exigir_espaco(area)  # antes de descartar a marca: sem perder a cadeia
+            cabeca = bytes(livre.data)
+            self._remover(livre)           # libera o quadro (e a vaga, se for a mesma área)
+            bno = self.fm.allocate_block(fid, cabeca=cabeca)
+        else:
+            self._exigir_espaco(area)      # antes de alocar: sem bloco órfão se o pool estiver cheio
+            bno = self.fm.allocate_block(fid)
         return self._instalar(fid, bno, bytearray(self.block_size), area, pin=1, dirty=True)
 
     def free_page(self, fid: int, bno: int) -> None:
+        """Libera o bloco. Página residente: o quadro passa a guardar a marca 'LIVR' (dirty) e
+        vira a próxima vítima — a marca só vai ao disco se o quadro for expulso/gravado antes de
+        o bloco ser reusado. Não residente: o FileManager grava a marca (1 escrita). E15-3."""
         fr = self._tabela.get((fid, bno))
-        if fr is not None:
-            if fr.pin_count:
-                raise StorageError(f"free_page de página pinada: {(fid, bno)}")
-            self._remover(fr)              # descarta sem gravar
-        self.fm.free_block(fid, bno)
+        if fr is None:
+            self.fm.free_block(fid, bno)
+            return
+        if fr.pin_count:
+            raise StorageError(f"free_page de página pinada: {(fid, bno)}")
+        marca = self.fm.free_block(fid, bno, gravar=False)   # valida (double free etc.)
+        fr.data[:] = marca
+        fr.dirty = True
+        fr.extra.pop(_PREFETCH, None)
+        fr.extra[_LIVRE] = True
+        self._pol[fr.area].on_unpin(fr, True)
 
     # ================================================================== persistência
     def flush(self, fid: int, bno: int) -> None:
@@ -202,12 +230,13 @@ class BufferManager(BufferManagerAPI):
             raise StorageError(f"política inválida: {nome!r} (válidas: {POLITICAS_VALIDAS})")
         nova = criar_politica(nome)
         for fr in self._areas[area].values():
-            antecipada = fr.extra.get(_PREFETCH)
+            marcas = {k: fr.extra[k] for k in _PRESERVAR if k in fr.extra}
             fr.extra.clear()                # estado da política antiga
-            if antecipada:
-                fr.extra[_PREFETCH] = True
+            fr.extra.update(marcas)
             fr.ref_bit = False
             nova.on_load(fr)
+            if fr.extra.get(_LIVRE):
+                nova.on_unpin(fr, True)     # bloco livre continua como próxima vítima
         self._nome_pol[area] = nome
         self._pol[area] = nova
 
