@@ -77,10 +77,13 @@ def _tamanho_registro(rec: dict) -> int:
 
 def _criar_particoes(ctx, esquema, nh, sufixo):
     arquivos = []
-
-    for i in range(nh):
-        arquivos.append(ctx.temp_file(esquema, f"hash_{sufixo}_{i}"))
-
+    try:
+        for i in range(nh):
+            arquivos.append(ctx.temp_file(esquema, f"hash_{sufixo}_{i}"))
+    except BaseException:                      # HASH-02 (E15): falha parcial não deixa temporários
+        for t in arquivos:
+            t.delete()
+        raise
     return arquivos
 
 
@@ -306,7 +309,8 @@ def _hash(ctx, mb, r, s, cond, fudge, nh):
     if br == 0 or bs == 0:
         return
 
-    quantidade = nh or min(
+    # HASH-01 (E15): nh informado também respeita M−1 (1 buffer de saída por partição + entrada)
+    quantidade = min(nh, mb.M - 1) if nh else min(
         mb.M - 1,
         max(
             2,
