@@ -1,0 +1,45 @@
+name: PDF M13
+on:
+  push:
+    branches: [docs/M13-pdf]
+permissions:
+  contents: read
+jobs:
+  pdf:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Dependências de renderização
+        run: |
+          command -v pandoc && command -v dot || (sudo apt-get update -qq && sudo apt-get install -y pandoc graphviz)
+          pip install matplotlib weasyprint pymupdf
+      - name: Renderizar
+        run: python -m relatorio.gerar_pdf_m13
+      - name: Verificação de PDF
+        run: |
+          python - <<'PY'
+          import fitz
+          from pathlib import Path
+          p = Path("relatorio/relatorio_tecnico.pdf")
+          d = fitz.open(p)
+          s = "\n".join(page.get_text() for page in d)
+          for k in ["Matheus de Sousa Oliveira", "123536584", "Recomendações", "580", "Figura 12"]:
+              assert k.lower() in s.lower(), k
+          assert len(d) >= 10
+          print(f"{len(d)} páginas, {p.stat().st_size} bytes")
+          # Renderizar a capa e páginas selecionadas; mantém previews para inspeção.
+          folder = Path("relatorio/previews")
+          folder.mkdir(exist_ok=True)
+          for i in sorted({0,1,len(d)//2,len(d)-1}):
+              d[i].get_pixmap(matrix=fitz.Matrix(1.1,1.1)).save(folder/f"pagina-{i+1}.png")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: relatorio-tecnico-M13
+          path: |
+            relatorio/relatorio_tecnico.pdf
+            relatorio/previews/
