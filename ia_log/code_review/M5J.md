@@ -131,3 +131,16 @@ Resultados registrados durante o desenvolvimento:
 - **SMJ importava `tests.conftest` em código de produção** — src/executor/join_smj.py:22 (`from tests.conftest import ctx`) | Categoria: outro (arquitetura). Detectado em revisão. Removido.
 - **SMJ medido até 36× o estimado** — src/executor/join_smj.py (`_coletar_grupo`/`_merge`) | Categoria: memória da junção / eficiência. Detectado por `test_smj_dentro_de_20pct` (M10) e `results/RESUMO.md` (M12). Código bruto (tag raw-E12): cada grupo de chave copiado para 2 TempFiles e `for rec_r ...: for bloco_s in grupo_s.scan_blocos()` relia o grupo de s por tupla de r; o `MemoryBudget` não era usado; B+ já ordenada era reordenada. Correção: grupo de s nas M−2 páginas de trabalho (contabilizado no `MemoryBudget`), fallback BNL por lotes de r só quando o grupo não cabe; entrada B+ ordenada pela chave lida por `find_ordered` (coerente com `custo_smj(ordenado_r/s)`). Medido agora dentro de 20% (asserção no lugar do xfail).
 - **Hash join não reprodutível** — src/executor/join_hash.py:`_hash_particao` | Categoria: outro. Detectado no M12 (transferências variando entre execuções com chave str). Código bruto: `hash((nivel, chave)) % nh` (aleatorizado por PYTHONHASHSEED). Correção: FNV-1a 64 sobre `repr((nivel, chave))`.
+
+## Checklist 7.1 — [RC por P1] (E15, 2026-11-30; no lugar de P4, a pedido do grupo)
+Testes: `tests/revisao/test_rc_m3_m4_m5.py` (+ `test_rc_m1_p5.py`/`test_rc_m2_p1.py` para itens gerais). Teste normal = item comprovado.
+
+| # | Item | Resultado | Teste que comprova |
+|---|---|---|---|
+| 1 | Blocos fora do BM | OK (executor só usa organizações/TempFile/contexto) | `tests/test_arquitetura.py`, `test_item1_*` |
+| 2 | Pin/dirty | OK: nenhuma página pinada após junções/sort | `test_m5_item6_*` (assert_no_pins) |
+| 3 | Busca binária sobre registros | OK: A2/A3/A5 descem a B+ (sem arquivo sequencial ordenado); leitura = altura+1 | `test_m3_m5_item3_igualdade_na_b_mais_le_so_o_caminho` |
+| 4/5 | B+ / hash | N/A (M3/M4) | — |
+| 6 | Estruturas Python ≤ M páginas | OK: BNL/SMJ/hash join e sort com M=3 e um grupo de chave de 400×300 pares (≫ M); `MemoryBudget` lança se exceder; resultado = produto ingênuo | `test_m5_item6_juncoes_com_M_minimo_e_grupo_grande[bnl|smj|hash]`, `test_m5_item6_sort_com_M_3` |
+| 7 | Offsets | N/A (executor não lê bytes de página) | — |
+| 8 | Eficiência | M5: OK. M5J: SMJ relia o grupo de s por tupla de r e importava `tests.conftest` — **corrigidos na E15** (ver entrada [E15] acima); `src/` não importa `tests` | `test_item_src_nao_importa_tests`, `test_smj_dentro_de_20pct` |
