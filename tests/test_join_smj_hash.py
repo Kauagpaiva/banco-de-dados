@@ -228,6 +228,7 @@ def test_hash_remove_temporarios_ao_fechar(ctx, rels):
 def test_hash_limita_quantidade_particoes(ctx, rels):
     r, s = rels
 
+    inicio = len(ctx._temps)
     it, m = hash_join(
         ctx, r, s, COND,
         M=3,
@@ -237,7 +238,11 @@ def test_hash_limita_quantidade_particoes(ctx, rels):
     resultado = list(it)
 
     assert len(resultado) > 0
-    assert m["tuplas_saida"] == len(resultado)    
+    assert m["tuplas_saida"] == len(resultado)
+    # HASH-01 (E15): no máx. M−1 = 2 partições por relação no 1º nível
+    import itertools
+    nivel0 = list(itertools.takewhile(lambda t: t.nome.startswith("hash_r_"), ctx._temps[inicio:]))
+    assert 0 < len(nivel0) <= 2
 
 def test_hash_fecha_antecipadamente(ctx, rels, rastreio):
     r, s = rels

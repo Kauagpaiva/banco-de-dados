@@ -10,13 +10,13 @@ manutencao,Aluno,hash_DRE,organizacao,antes_manutencao,2500,0,0,2500,20000
 manutencao,Aluno,hash_DRE,organizacao,depois_manutencao,2500,0,0,2500,20000
 manutencao,Aluno,heap_hashCPF_bplusCR,organizacao,carga,1022,0,0,1022,20000
 manutencao,Aluno,heap_hashCPF_bplusCR,indice(CPF),carga,0,0,150,150,
-manutencao,Aluno,heap_hashCPF_bplusCR,indice(CR),carga,0,0,20129,20129,
+manutencao,Aluno,heap_hashCPF_bplusCR,indice(CR),carga,0,0,129,129,
 manutencao,Aluno,heap_hashCPF_bplusCR,organizacao,antes_manutencao,1022,0,0,1022,20000
 manutencao,Aluno,heap_hashCPF_bplusCR,indice(CPF),antes_manutencao,0,0,150,150,
-manutencao,Aluno,heap_hashCPF_bplusCR,indice(CR),antes_manutencao,0,0,20129,20129,
+manutencao,Aluno,heap_hashCPF_bplusCR,indice(CR),antes_manutencao,0,0,129,129,
 manutencao,Aluno,heap_hashCPF_bplusCR,organizacao,depois_manutencao,1022,0,0,1022,20000
 manutencao,Aluno,heap_hashCPF_bplusCR,indice(CPF),depois_manutencao,0,0,171,171,
-manutencao,Aluno,heap_hashCPF_bplusCR,indice(CR),depois_manutencao,0,0,20129,20129,
+manutencao,Aluno,heap_hashCPF_bplusCR,indice(CR),depois_manutencao,0,0,129,129,
 manutencao,Inscricao_Aluno_Turma,Insc_bplus_DRE,organizacao,carga,1137,0,8,1145,100000
 manutencao,Inscricao_Aluno_Turma,Insc_bplus_DRE,organizacao,antes_manutencao,1137,0,8,1145,100000
 manutencao,Inscricao_Aluno_Turma,Insc_bplus_DRE,organizacao,depois_manutencao,1137,0,8,1145,100000

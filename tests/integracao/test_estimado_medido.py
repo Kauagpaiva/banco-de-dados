@@ -229,10 +229,8 @@ def test_smj_dentro_de_20pct(base, M):
     est = cost_model.custo_smj(ir, is_, M)
     assert m.tuplas == ir.nr
     dif = cost_model.comparar({"transferencias": m.transf_modelo, "seeks": m.seeks}, est)
-    if abs(dif["dif_rel_transf"]) > 0.2:
-        pytest.xfail(f"M5J: merge copia cada grupo de chave para 2 TempFiles e relê o grupo de s "
-                     f"por tupla de r — medido {m.transf_modelo} × estimado {est['transferencias']} "
-                     f"(ver ia_log/code_review/M10.md [E13-val] SMJ)")
+    # antes da E15 o merge copiava cada grupo para 2 TempFiles (até 36× o estimado); agora é asserção
+    assert abs(dif["dif_rel_transf"]) <= 0.2, (m.transf_modelo, est["transferencias"])
 
 
 # =========================================================================== hash join (15.5.5)

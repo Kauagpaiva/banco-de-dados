@@ -113,9 +113,22 @@ def test_area_indice_e_io_frio(bm):
     bm.reset_stats()
     assert list(idx.search_eq(1)) == [RID(1, 1)]
     stats = bm.stats()
-    assert stats['reads'] >= 2
-    assert stats['por_area']['indice']['requests'] >= 2
+    # E15: referência única fica embutida na folha → só a árvore é lida (antes: + 1 página de refs)
+    assert stats['reads'] >= 1 and bm.num_blocks(idx._fid) == 0
+    assert stats['por_area']['indice']['requests'] >= 1
     assert stats['por_area']['dados']['requests'] == 0
+    idx.insert(1, RID(2, 3))                       # 2ª referência: materializa a cadeia
+    bm.drop_all()
+    bm.reset_stats()
+    assert sorted(idx.search_eq(1)) == [RID(1, 1), RID(2, 3)]
+    assert bm.stats()['reads'] >= 2 and bm.num_blocks(idx._fid) == 1
+    idx.delete(1, RID(1, 1))
+    idx.delete(1, RID(2, 3))
+    assert list(idx.search_eq(1)) == []
+    idx.insert(7, RID(5, 9))
+    idx.delete(7, RID(5, 9))                       # remoção de referência embutida
+    assert list(idx.search_eq(7)) == []
+    idx.check_invariants()
     idx.close()
 
 

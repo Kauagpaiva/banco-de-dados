@@ -12,6 +12,7 @@
 | P3 | Davi Richards Nascimento | 119022078 | |
 | P4 | Rodrigo Melo Dias | 119048189 | |
 | P5 | Ramon Silva Ramirez | 111205591 | |
+| Integrante | Matheus de Sousa Oliveira | 123536584 | |
 
 > Papéis P2–P5 podem ser trocados entre os integrantes; basta ajustar esta tabela.
 
@@ -41,8 +42,19 @@
 | M15 | Slides + checklist final | 3 | P5 | `progress/M15.md` |
 
 ## Marcos de integração
-- [ ] Fase 0: M0 em `main` (libera a Fase 1)
-- [ ] M1 + M2 em `main` (testes passam a usar buffer/página reais)
-- [ ] Fase 1 completa em `main` (libera a Fase 2)
-- [ ] Fase 2 completa (libera os experimentos)
-- [ ] Entrega: relatórios, POST_MORTEM.md, slides
+- [x] Fase 0: M0 em `main` (libera a Fase 1)
+- [x] M1 + M2 em `main` (testes passam a usar buffer/página reais)
+- [x] Fase 1 completa em `main` (libera a Fase 2)
+- [x] Fase 2 completa (libera os experimentos) — inclui E15 (RC) concluída em 30/11
+- [x] Entrega: relatórios, POST_MORTEM.md, slides (branch `fase3/finalizacao`, aguardando merge)
+
+## Checklist final de entrega (E20)
+- [x] Repositório completo; `pytest -q` verde: **927 passed, 0 xfail** (30/11)
+- [x] `README.md` reproduz tudo do zero (gerar base → rodar experimentos → gerar gráficos)
+- [x] `results/completo/*.csv` + `results/completo/plots/` + `results/RESUMO.md` (580/580 pontos validados contra o SQLite)
+- [x] `relatorio/relatorio_tecnico.md` (folha de rosto, arquitetura, decisões, esquema físico, metodologia, resultados, recomendações)
+- [x] `relatorio/relatorio_ia.md` + `POST_MORTEM.md` (4 subseções do §7.2.3.d)
+- [x] `relatorio/slides.md` (Marp)
+- [ ] PDFs dos relatórios e dos slides (`pandoc`/`marp` não instalados nesta máquina)
+- [ ] Log de prompts do P5 (Ramon) e atribuição de `ia_log/prompts/desconhecido.md`
+- [ ] Postagem no AVA: **um** integrante posta tudo; os demais postam só a folha de rosto

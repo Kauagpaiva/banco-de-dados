@@ -190,6 +190,23 @@ class BPlusIndex(SecondaryIndex):
             self._fmt(fr.data, prox, itens)
             return fr.bno
 
+    # ---- referência única embutida na folha (E15): cabeca < 0 codifica um RID ----------
+    # Chave com 1 só referência não ganha página de referências (antes: 1 bloco por chave →
+    # A4/A6 sobre campo quase único liam 2 blocos por registro). Só para refs RID.
+    _BITS_SLOT = 11
+    _MAX_BLOCO = (1 << (31 - _BITS_SLOT)) - 1
+
+    def _embutivel(self, ref) -> bool:
+        return (not self.refs_por_chave and isinstance(ref, tuple) and len(ref) == 2
+                and 1 <= ref[0] <= self._MAX_BLOCO and 0 <= ref[1] < (1 << self._BITS_SLOT))
+
+    def _embutir(self, ref) -> int:
+        return -((ref[0] << self._BITS_SLOT | ref[1]) + 1)
+
+    def _desembutir(self, cabeca: int) -> RID:
+        v = -cabeca - 1
+        return RID(v >> self._BITS_SLOT, v & ((1 << self._BITS_SLOT) - 1))
+
     def _entrada(self, chave):
         rid = self._arvore.find('chave', chave)
         return (rid, self._arvore.read(rid)['cabeca']) if rid is not None else (None, 0)
@@ -219,6 +236,9 @@ class BPlusIndex(SecondaryIndex):
         if self._uso([dado]) > self.bm.block_size:
             raise RecordError('referência não cabe em um bloco')
         rid, cabeca = self._entrada(chave)
+        if rid is None and self._embutivel(ref):
+            self._arvore.insert({'chave': chave, 'cabeca': self._embutir(ref)})
+            return
         if rid is None:
             bno = self._novo(0, [dado])
             try:
@@ -229,6 +249,9 @@ class BPlusIndex(SecondaryIndex):
             return
         if self.unique:
             raise ChaveDuplicadaError(f'{self.campo}={chave!r}')
+        if cabeca < 0:                            # 2ª referência: materializa a cadeia
+            cabeca = self._novo(0, [self._enc(self._desembutir(cabeca))])
+            self._arvore.update(rid, {'chave': chave, 'cabeca': cabeca})
         for bno, prox, itens in self._cadeia(cabeca):
             if not prox or (self.clustering and ref <= self._dec(itens[-1])):
                 break
@@ -262,6 +285,11 @@ class BPlusIndex(SecondaryIndex):
         if chave is None:
             raise KeyError((chave, ref))
         rid, cabeca = self._entrada(chave)
+        if cabeca < 0:
+            if self._desembutir(cabeca) != ref:
+                raise KeyError((chave, ref))
+            self._arvore.delete(rid)
+            return
         anterior = 0
         for bno, prox, itens in self._cadeia(cabeca):
             for i, item in enumerate(itens):
@@ -287,14 +315,19 @@ class BPlusIndex(SecondaryIndex):
         if chave is None:
             return
         _, cabeca = self._entrada(chave)
+        yield from self._refs(cabeca)
+
+    def _refs(self, cabeca):
+        if cabeca < 0:
+            yield self._desembutir(cabeca)
+            return
         for _, _, itens in self._cadeia(cabeca):
             yield from (self._dec(x) for x in itens)
 
     def search_range(self, lo: Any = None, hi: Any = None, incl_lo: bool = True,
                      incl_hi: bool = True) -> Iterator[Any]:
         for _, entrada in self._arvore.find_ordered('chave', lo, hi, incl_lo, incl_hi):
-            for _, _, itens in self._cadeia(entrada['cabeca']):
-                yield from (self._dec(x) for x in itens)
+            yield from self._refs(entrada['cabeca'])
 
     def altura(self) -> int:
         return self._arvore.altura()
@@ -310,6 +343,8 @@ class BPlusIndex(SecondaryIndex):
         total = 0
         for _, entrada in self._arvore.scan():
             ultimo, n = None, 0
+            if entrada['cabeca'] < 0:
+                continue                          # referência única embutida
             for _, _, itens in self._cadeia(entrada['cabeca']):
                 total += 1
                 for item in itens:

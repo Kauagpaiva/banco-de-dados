@@ -148,9 +148,6 @@ def test_item7_descritor_de_campo_variavel_validado():
         c.decode(bytes(bruto))
 
 
-@pytest.mark.xfail(strict=True, reason="M2: HeapFile.close grava a lista de TODOS os blocos em JSON no "
-                                       "cabeçalho (bloco 0) — estoura com ~1000 blocos de 4 KB; ver "
-                                       "ia_log/code_review/M2.md [RC por P1]")
 def test_item7_heap_grande_fecha_e_reabre(tmp_path):
     """Com bloco de 512 B (1 registro GORDO por bloco), 200 blocos já não cabem no cabeçalho;
     no perfil base o mesmo acontece com ~1000 blocos (Aluno/Inscricao no perfil completo)."""
@@ -203,8 +200,6 @@ def test_item8_get_de_um_slot_nao_le_a_pagina_inteira(monkeypatch):
     assert espiao.leituras <= 2               # hoje: 2 × nº de slots = 200
 
 
-@pytest.mark.xfail(strict=True, reason="M2: ArquivoTemporario.close() chama bm.flush_all() e grava páginas "
-                                       "dirty de OUTROS arquivos; ver ia_log/code_review/M2.md [RC por P1]")
 def test_item8_close_do_temporario_nao_grava_outros_arquivos(ctx_real):
     h = _heap(ctx_real, esquema=FINO)
     h.insert({"id": 1, "nome": "a", "tags": None})   # página dirty do heap, ainda no pool

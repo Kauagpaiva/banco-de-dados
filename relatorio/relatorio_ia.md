@@ -11,6 +11,7 @@
 | P3 | Davi Richards Nascimento | 119022078 |
 | P4 | Rodrigo Melo Dias | 119048189 |
 | P5 | Ramon Silva Ramirez | 111205591 |
+| Integrante | Matheus de Sousa Oliveira | 123536584 |
 
 Repositório: <https://github.com/Kauagpaiva/banco-de-dados>
 
@@ -92,19 +93,19 @@ por **revisão** do código gerado ou por **auto-revisão**; classificados como 
 | Módulo | Autor | Código | Teste | Observações |
 |---|---|---:|---:|---|
 | M0 — contratos/fakes | P1 | 1 | 2 | contexto sem injeção de BM; analisador de imports; teste reutilizava RIDs da B+ |
-| M1 — FileManager/Buffer | P1 | 0 | 0 | 109 testes verdes sobre o código bruto; pontos a revisitar: `victim()` O(n), handles do SO abertos |
-| M2 — registros/heap | P2 | 2 | 0 | `context.py` importava `storage` direto (violação de camada); página de rascunho gera I/O de disco (achado do M10; envolve também a free list do M1) |
+| M1 — FileManager/Buffer | P1 | 2 | 0 | 109 testes verdes sobre o código bruto; RC do P5 (E15): lista livre com `pop(0)`/`insert(0)` e prefetch que expulsava o que acabara de ler — corrigidos; rascunho sem I/O (E15-3/4) |
+| M2 — registros/heap | P2 | 6 | 0 | `context.py` importava `storage` direto; rascunho com I/O (M10); RC do P1 (E15): insert do Heap varria todos os blocos, lista de blocos estourava o cabeçalho, `SlottedPage` decodificava a página inteira, `close` do temporário fazia `flush_all` — todos corrigidos |
 | M3 — B+ primária | P3 | 3 | 2 | ver 2.3 (+1 falso positivo da própria revisão, retratado) |
 | M4 — Hash | P4 | 1 | 1 | `reorganize()` materializava o arquivo em memória; limiar de dispersão do teste |
 | M5 — seleção/ordenação/NL | P5 | 1 | 3 | merge externo com *thrash* da página de saída |
-| M5J — SMJ/hash join | P2 | 6 | 0 | 5 de **auto-revisão** + 1 do M10 (SMJ cria 2 TempFiles por grupo e relê o grupo de s por tupla de r); o `import tests.conftest` foi apontado também, de forma independente, pelo M10; 2 seguem abertos (2.4) |
+| M5J — SMJ/hash join | P2 | 7 | 0 | 5 de **auto-revisão** + 1 do M10 (SMJ relia o grupo de s por tupla de r) + 1 do M12 (`hash()` aleatorizado no hash join). **Todos corrigidos na E15** (merge reescrito, FNV-1a, HASH-01/02) |
 | M6 — custo | P1 | 0 | 1 | erro de soma **no livro** (1 640 × 1 540) — o código estava certo |
 | M7 — gerador | P4 | 1 | 0 | limiares de CR inexatos com empate no arredondamento |
 | M9 — runner | P4 | 2 | 0 | cold start incompleto; manutenção sem gravações |
-| M8 — índices secundários/loader | `mathdesousa` (não consta na tabela de integrantes) | 4 | 0 | referência por chave não única ambígua; cálculo repetido de tamanho; identidades repetidas na carga em lote; configurações opcionais do M9 rejeitadas |
+| M8 — índices secundários/loader | Matheus de Sousa Oliveira (`mathdesousa`) | 5 | 0 | referência por chave não única ambígua; cálculo repetido de tamanho; identidades repetidas na carga em lote; configurações opcionais do M9 rejeitadas; + 1 do M12 (uma página de referências por chave → A4/A6 em dobro), corrigido na E15 |
 | M10 — integração/estimado × medido | P5 | 0 | 7 | só defeitos **nos próprios testes**: asserção que nunca executava (`hasattr(_fid)`), suposição de que toda faixa desce a B+, igualdade exata ignorando runs parciais, `set_policy` sem a área etc. |
-| M11, M12, M13, M15, RC | — | — | — | **[PENDENTE]** sem entradas de code review (M11 só tem estresse; M13 em rascunho) |
-| **Total** | | **21** | **16** | 37 achados |
+| RC (E15) | P5 (M1), P1 (M2, M3, M4, M5, M5J) | — | — | Checklist 7.1 com teste por item em `tests/revisao/` (3 arquivos, 40 testes); defeitos contados nas linhas dos módulos |
+| **Total** | | **29** | **16** | 45 achados |
 
 ### 2.2 Por categoria do enunciado (§7.1)
 
@@ -116,16 +117,14 @@ por **revisão** do código gerado ou por **auto-revisão**; classificados como 
 | B+ sem ocupação mínima / encadeamento / propagação | 1 | M3 — `cap` do bulk load podia gerar nó interno abaixo do mínimo (achado em revisão, antes de rodar). As três invariantes **não** foram violadas pelo código bruto (`check_invariants()`); 1 achado de **teste** (RIDs reutilizados, M0) |
 | Hash sem overflow na busca/remoção | 0 | `reorganize` ineficiente (M4) é de memória, não de correção |
 | Junção/ordenação/reorganização com estruturas > área de buffer | 4 | M5 merge (E11), M4 `reorganize` (`list(...)` do arquivo todo), M5J `nh` > M−1 (aberto), M5J SMJ relê o grupo de s por tupla de r (achado do M10) |
-| Offsets/tamanhos fora do bloco | 0 | validados nos codecs/páginas; sem achado |
-| Eficiência / vazamento de temporários / arquitetura | 7 | M2 camada (`context` → `storage`), M2/M1 rascunho com I/O de disco (inflaria ~M transferências por operação; achado do M10 com espião de I/O), M3 `.reorg` sobrado, M8 cálculo repetido de tamanho, M5J: `tests` importado em produção (SMJ-01), vazamento em falha parcial (SMJ-03, HASH-02) |
-| Outros (correção funcional, testabilidade, metodologia, calibração, documentação) | 8 | M0 contexto sem injeção, M3 `StorageError`, M5J doc ≠ código (SMJ-02), M7 limiares de CR, M9 cold start, M8 (3: referência por chave não única, identidades repetidas, configurações opcionais) |
-| **Total (código)** | **21** | |
+| Offsets/tamanhos fora do bloco | 1 | M2 — lista de blocos do Heap gravada no cabeçalho estourava o bloco 0 (RC por P1); páginas e codecs validados (testes `test_item7_*`) |
+| Eficiência / vazamento de temporários / arquitetura | 13 | M2 camada (`context` → `storage`), M2/M1 rascunho com I/O de disco (inflaria ~M transferências por operação; achado do M10 com espião de I/O), M3 `.reorg` sobrado, M8 cálculo repetido de tamanho, M5J: `tests` importado em produção (SMJ-01), vazamento em falha parcial (SMJ-03, HASH-02); E15: M1 lista livre O(n) e prefetch, M2 insert do Heap O(b), `SlottedPage` O(n), `flush_all` do temporário, M8 1 página de refs por chave |
+| Outros (correção funcional, testabilidade, metodologia, calibração, documentação, reprodutibilidade) | 9 | M0 contexto sem injeção, M3 `StorageError`, M5J doc ≠ código (SMJ-02), M7 limiares de CR, M9 cold start, M8 (3: referência por chave não única, identidades repetidas, configurações opcionais) |
+| **Total (código)** | **29** | |
 
-> **Este quadro NÃO substitui a E15 (RC — code review cruzado adversarial) [PENDENTE]**, que deve revisar `src/` inteiro
-> item a item e, onde nada for achado, citar o teste que comprova. Verificação estática rápida feita no M14:
-> `grep -rn "read_block\|write_block" src | grep -v "^src/storage/"` → **nenhuma ocorrência** (só `src/storage/` toca o disco);
-> `pin`/`unpin` manuais fora de `src/storage/` só em `context.py` (`pin_work_page`/`unpin_work_page`); todo teste termina com
-> `assert_no_pins()` (fixture autouse). Não há `list.pop(0)` em `src/` fora de um espelho da lista livre no FileManager (O(n), irrelevante).
+> **E15 (RC) concluída em 30/11:** cada `ia_log/code_review/Mx.md` revisado tem "Checklist 7.1" com o teste que comprova cada
+> item (`tests/revisao/test_rc_m1_p5.py`, `test_rc_m2_p1.py`, `test_rc_m3_m4_m5.py`). As revisões de M3, M4, M5 e M5J foram feitas
+> pelo P1 no lugar dos revisores designados, a pedido do grupo; nelas não houve defeito novo nos itens 7.1.
 
 ### 2.3 M3 — B+ primária (detalhe, autor deste relatório)
 
@@ -143,17 +142,11 @@ código bruto: `check_invariants()` rodou a cada 500 inserções/a cada operaç�
 (remover a propagação da fusão aos níveis internos) faz `test_remover_tudo_deixa_arvore_vazia_valida` falhar — o teste tem poder
 de detecção.
 
-### 2.4 Achados que continuam **abertos** em `main` (verificados em 28/11)
+### 2.4 Achados que estavam abertos em 28/11 — situação em 30/11
 
-1. **M5J — `src/executor/join_smj.py:23`: `from tests.conftest import ctx`** em código de produção (auto-revisão SMJ-01,
-   prioridade alta). Acopla o executor às fixtures do pytest (importa `pytest` e `tests.fakes` ao carregar o módulo); o parâmetro
-   `ctx` da função sobrepõe o nome importado, então a linha é morta. Hoje funciona porque `pytest` está instalado e `tests/` está no caminho, mas
-   a bancada passa a exigir a suíte de testes só para executar. Correção: apagar a linha (dono: P2).
-2. **M5J — `src/executor/join_hash.py:292`: `nh or min(M−1, …)`** não limita `nh` informado a M−1 (HASH-01): um `nh` grande cria
-   mais arquivos de partição do que o orçamento permite. (dono: P2).
-3. **M10 — 4 `xfail` abertos**: rascunho de memória de trabalho com I/O de disco (M2/M1) e custo do SMJ (M5J) divergem do modelo; o resultado do SMJ está correto, só o custo.
-4. As demais recomendações do M5J (SMJ-02 documentação, SMJ-03 e HASH-02 vazamento de temporário em falha parcial) constam como
-   recomendações; **o estado de correção não foi reverificado**.
+Todos corrigidos na E15 (branch `fase3/finalizacao`): `import tests.conftest` no SMJ, HASH-01/HASH-02, SMJ-03, os 4 `xfail` do M10
+(rascunho com I/O e custo do SMJ) e os 2 `xfail` restantes do RC do M2. A suíte não tem mais nenhum `xfail` (seção 3.1). Os
+defeitos do M2 e do M5J foram corrigidos pelo P1 a pedido do grupo; cada dono deve conseguir explicá-los no Post-Mortem.
 
 ---
 
@@ -161,7 +154,7 @@ de detecção.
 
 ### 3.1 Suíte
 
-Duas medições, em momentos diferentes (a segunda não foi reexecutada por inteiro depois de integrar M8/M10):
+Medição final (30/11, branch `fase3/finalizacao`, após as correções da E15): **915 passed, 0 xfailed**, 6 deselected (estresse), em 153 s; mais 12 testes de RC adicionados depois. Medições anteriores:
 
 | Item | Resultado |
 |---|---|
@@ -216,12 +209,9 @@ refatoração e evidência de testes de estresse, com código bruto × refatorad
 
 | Item | Responsável | Situação |
 |---|---|---|
-| Log de prompts do P5 (Ramon) e do autor do M8 (`mathdesousa`) | P5 / autor do M8 | ausentes |
-| Atribuir `desconhecido.md` | quem o gerou | pendente |
-| Seção de cada módulo restante (M12, M13, M15) e checklist 7.1 (E15/RC) | donos | **[PENDENTE]** |
-| M8: aceite do líder (issue #17), revisão (RC), tags `raw-E08`/`raw-E09-loader` e identificar o autor na tabela de integrantes | líder / autor do M8 | pendente |
-| M10: promover os 4 `xfail` a teste normal quando M2/M1/M5J corrigirem | P5 | aberto |
-| Tag `raw-E12` (M5J) | P2 | não criada; relatar ou refazer |
-| Corrigir `join_smj.py:23` e `join_hash.py:292` | P2 | abertos |
-| Integrar M11 e refazer o comparativo bruto × refatorado de estresse com métricas de transferências; investigar o tempo das junções (horas) | P2 | ver seção 3.3 |
-| Converter para PDF com folha de rosto | M13/M15 | pendente |
+| Log de prompts do P5 (Ramon) e atribuir `desconhecido.md` | P5 / quem o gerou | ausentes — só o próprio integrante pode fornecer |
+| Refazer o estresse bruto × refatorado com as correções da E15 (opcional; as junções levavam horas) | P2 | a critério do grupo |
+| Converter relatórios para PDF com folha de rosto | M13/M15 | ver `relatorio/` |
+
+Resolvidos na E15: checklist 7.1 de todos os módulos, aceite e tags do M8 (`raw-E08`, `raw-E09-loader`), tag `raw-E12` (no 1º commit
+de implementação do M5J, que não teve `ia-raw`), `xfail` do M10 promovidos a teste normal, `join_smj.py` e `join_hash.py` corrigidos.

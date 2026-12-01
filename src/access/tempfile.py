@@ -35,6 +35,7 @@ class ArquivoTemporario(TempFile):
 
         self.fid = bm.create(nome, "temp")
         self._blocos: list[int] = []
+        self._blocos_set: set[int] = set()
         self._n = 0
         self._apagado = False
 
@@ -70,13 +71,14 @@ class ArquivoTemporario(TempFile):
             )
 
         self._blocos.append(bno)
+        self._blocos_set.add(bno)
         self._n += 1
 
     def blocks(self) -> Iterator[int]:
         return iter(list(self._blocos))
 
     def records_in_block(self, bno: int) -> list[dict]:
-        if bno not in self._blocos:
+        if bno not in self._blocos_set:
             raise KeyError(f"Bloco inexistente: {bno}")
 
         with self.bm.page(self.fid, bno, self.area) as fr:
@@ -128,8 +130,9 @@ class ArquivoTemporario(TempFile):
         return self._n
 
     def close(self) -> None:
-        # Mantém o arquivo acessível até delete(), como no contrato do fake.
-        self.bm.flush_all()
+        """Mantém o arquivo acessível até `delete()` (contrato do fake). Não grava nada: as
+        páginas dirty do temporário vão ao disco só se forem expulsas — antes, `flush_all()`
+        gravava o pool inteiro, inclusive páginas de outros arquivos (RC por P1, E15)."""
 
     def delete(self) -> None:
         if not self._apagado:
@@ -137,4 +140,5 @@ class ArquivoTemporario(TempFile):
             self._apagado = True
             self.fid = None
             self._blocos.clear()
+            self._blocos_set.clear()
             self._n = 0

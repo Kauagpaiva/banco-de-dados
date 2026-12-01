@@ -1,7 +1,7 @@
 exp,operacao,algoritmo,caminho,org_r,idx_r,org_s,idx_s,tam_r,tam_s,seletividade,politica,M,block_size,rep,leituras,gravacoes,seq,seeks,requests,hits,misses,hit_rate,dirty_evictions,forced_writes,est_transf,est_seeks,dif_rel,tuplas_saida,tempo_s,ok_sqlite
-manutencao,manutencao,remove+reinsere,,heap,-,,,20000,,0.05,LRU,64,4096,1,1990,1990,234,3746,4000,2010,1990,0.5025,1870,0,,,,1000,2.234914,True
-manutencao,manutencao,remove+reinsere,,bplus(DRE),-,,,20000,,0.05,LRU,64,4096,1,2006,2001,167,3840,13000,10994,2006,0.845692,1880,0,,,,1000,2.135921,True
-manutencao,manutencao,remove+reinsere,,hash(DRE),-,,,20000,,0.05,LRU,64,4096,1,2000,2000,11,3989,8000,6000,2000,0.75,1880,0,,,,1000,2.332225,True
-manutencao,manutencao,remove+reinsere,,heap,"hash(CPF)+bplus(CR,NU)",,,20000,,0.05,LRU,64,4096,1,7101,6720,128,13693,20965,14864,6101,0.708991,5546,0,,,,1000,9.075719,True
-manutencao,manutencao,remove+reinsere,,"bplus(DRE,NU)",-,,,100000,,0.05,LRU,64,4096,1,2282,2275,239,4318,65228,62946,2282,0.965015,2154,0,,,,5000,6.830976,True
-manutencao,manutencao,remove+reinsere,,"hash(DRE,NU)",-,,,100000,,0.05,LRU,64,4096,1,2550,1999,298,4251,37940,35390,2550,0.932789,1938,0,,,,5000,13.197749,True
+manutencao,manutencao,remove+reinsere,,heap,-,,,20000,,0.05,LRU,64,4096,1,1990,1990,234,3746,4000,2010,1990,0.5025,1870,0,,,,1000,2.348673,True
+manutencao,manutencao,remove+reinsere,,bplus(DRE),-,,,20000,,0.05,LRU,64,4096,1,2006,2001,167,3840,13000,10994,2006,0.845692,1880,0,,,,1000,2.348121,True
+manutencao,manutencao,remove+reinsere,,hash(DRE),-,,,20000,,0.05,LRU,64,4096,1,2000,2000,11,3989,8000,6000,2000,0.75,1880,0,,,,1000,2.491371,True
+manutencao,manutencao,remove+reinsere,,heap,"hash(CPF)+bplus(CR,NU)",,,20000,,0.05,LRU,64,4096,1,4883,4545,151,9277,19965,15082,4883,0.755422,4375,0,,,,1000,8.897533,True
+manutencao,manutencao,remove+reinsere,,"bplus(DRE,NU)",-,,,100000,,0.05,LRU,64,4096,1,2282,2275,239,4318,65228,62946,2282,0.965015,2154,0,,,,5000,6.095653,True
+manutencao,manutencao,remove+reinsere,,"hash(DRE,NU)",-,,,100000,,0.05,LRU,64,4096,1,2550,1999,298,4251,37940,35390,2550,0.932789,1938,0,,,,5000,11.553205,True
