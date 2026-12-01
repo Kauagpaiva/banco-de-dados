@@ -2,7 +2,7 @@ exp,tabela,metodo,estrutura,momento,dados,overflow,indice,total,registros
 sel_faixa,Aluno,heap,organizacao,carga,1022,0,0,1022,20000
 sel_faixa,Aluno,bplus_CR,organizacao,carga,1354,0,10,1364,20000
 sel_faixa,Aluno,heap_bplusidx_CR,organizacao,carga,1022,0,0,1022,20000
-sel_faixa,Aluno,heap_bplusidx_CR,indice(CR),carga,0,0,20129,20129,
+sel_faixa,Aluno,heap_bplusidx_CR,indice(CR),carga,0,0,129,129,
 sel_faixa,Aluno,bplus_DRE,organizacao,carga,1302,0,6,1308,20000
 sel_faixa,Aluno,heap_bplusidx_DRE,organizacao,carga,1022,0,0,1022,20000
-sel_faixa,Aluno,heap_bplusidx_DRE,indice(DRE),carga,0,0,20096,20096,
+sel_faixa,Aluno,heap_bplusidx_DRE,indice(DRE),carga,0,0,96,96,
