@@ -25,7 +25,7 @@ Rio de Janeiro — 2026
 
 ---
 
-> **Versão revisada — 01/12/2026.** Campanha completa após E15: 121 configurações, 580 observações com `ok_sqlite=True`. Base da revisão: [main 1a91287b](https://github.com/Kauagpaiva/banco-de-dados/tree/1a91287b98b132e2de921d1ea41de83b2c71fd27); campanha [821182f](https://github.com/Kauagpaiva/banco-de-dados/commit/821182fce0e472b826218b75314dae16a8a4e4b0). Integrantes conforme [PROGRESS.md](../PROGRESS.md). Estatísticas físicas não exportadas são identificadas como limitações.
+> **Versão revisada — 01/12/2026.** Campanha completa após E15: 121 configurações, 580 observações com `ok_sqlite=True`. Base da revisão: [main 1a91287b](https://github.com/Kauagpaiva/banco-de-dados/tree/1a91287b98b132e2de921d1ea41de83b2c71fd27); campanha [821182f](https://github.com/Kauagpaiva/banco-de-dados/commit/821182fce0e472b826218b75314dae16a8a4e4b0). Integrantes conforme [PROGRESS.md](../PROGRESS.md). Estatísticas físicas complementares foram reproduzidas em [diagnóstico E18](https://github.com/Kauagpaiva/banco-de-dados/actions/runs/46707095783), separado da campanha original.
 
 ## Introdução
 
@@ -319,7 +319,100 @@ Medição complementar realizada em 01/12/2026, fora das operações medidas da 
 
 Fonte: [medição complementar dos registros](../results/estatisticas_registros.csv). O roteiro reproduzível usa a mesma função de geração e o mesmo codec do projeto; as médias excluem cabeçalhos, slots, índices, reserva e fragmentação. Não devem ser multiplicadas por br para inferir ocupação física.
 
-**Limitação:** os CSVs da campanha não exportam V(R,A), alturas/fan-outs observados por índice, comprimento efetivo das cadeias de overflow ou os cabeçalhos de todos os arquivos. Esses dados exigem nova carga diagnóstica (não uma nova matriz de consultas). A rotina auxiliar `relatorio/medir_estatisticas.py` separa a reprodução dos registros, catálogo e espaço reservado antes/depois da manutenção, de modo que os resultados não contaminem a medição original.
+A mesma reprodução recuperou V(R,A), seguindo a implementação de `atualizar_catalogo`: exclui `None` e representa listas como tuplas. O arquivo [cardinalidades dos atributos](../results/cardinalidades_atributos.csv) contém todos os campos, com valores distintos não nulos e contagem de nulos. Exemplos relevantes aos experimentos: V(Aluno,DRE)=20.000, V(Aluno,CR)=20.000, V(Aluno,cod_curso)=50, V(Aluno,prof_orientador)=2.000 (2.043 nulos); V(Turma,professor)=2.000; V(Inscrição,DRE)=20.000. A unicidade por CPF também foi reproduzida (20.000 valores distintos em Aluno e em Detalhes).
+
+### 3.5. Parâmetros físicos e espaço reservado
+
+O diagnóstico complementar foi executado com sucesso em 01/12/2026 ([GitHub Actions, execução 46707095783](https://github.com/Kauagpaiva/banco-de-dados/actions/runs/46707095783), commit 1b1d2a8). O código de armazenamento é o mesmo da main identificada no início do relatório. Foram reproduzidas 51 cargas isoladas: 41 associadas aos oito experimentos do perfil completo e 10 cargas suplementares vinculadas ao YAML smoke, também executadas no perfil completo. As seis configurações de manutenção da matriz principal foram medidas antes e depois. Não houve repetição das consultas da campanha de 30/11. Os resultados complementares são identificados separadamente para não confundir as duas execuções.
+
+Os dados brutos por configuração, incluindo valores distintos, estatísticas de índice, cabeçalho, tamanho de arquivo e fase, estão em [fisico_m13.jsonl](../results/diagnostico_m13/fisico_m13.jsonl); os extratos tabulares estão em [arquivos.csv](../results/diagnostico_m13/arquivos.csv) e [indices.csv](../results/diagnostico_m13/indices.csv). A rotina verifica o tamanho lógico do arquivo no SO contra o número de blocos alocados do cabeçalho. As médias codificadas e V(R,A) coincidem com a reprodução da seção 3.4 em todas as 51 cargas.
+
+**Ocupação por configuração de carga.** Valores em blocos da coluna B. Ativos e reserva permanente incluem a organização primária, índices auxiliares e páginas de referências. A reserva inclui os cabeçalhos, páginas livres e extents ainda não utilizados. Catálogo e temporários são separados, mas incluídos no total. Cada carga usa diretório isolado; não somar as linhas como se fossem uma única base. Em um ponto de junção o catálogo é compartilhado; o diagnóstico não pretende reproduzir o pico simultâneo de temporários durante as consultas.
+
+| Relação / método | B (bytes) | Ativos | Reservados permanentes | Catálogo | Temporário | Total reservado |
+|---|---:|---:|---:|---:|---:|---:|
+| Aluno / heap | 2.048 | 2.075 | 2.081 | 9 | 0 | 2.090 |
+| Aluno / heap | 4.096 | 1.022 | 1.025 | 9 | 0 | 1.034 |
+| Aluno / heap | 8.192 | 507 | 513 | 9 | 0 | 522 |
+| Inscricao_Aluno_Turma / heap | 2.048 | 1.429 | 1.433 | 9 | 0 | 1.442 |
+| Inscricao_Aluno_Turma / heap | 4.096 | 715 | 721 | 9 | 0 | 730 |
+| Inscricao_Aluno_Turma / heap | 8.192 | 355 | 361 | 9 | 0 | 370 |
+| Curso / heap | 4.096 | 3 | 9 | 9 | 0 | 18 |
+| Disciplina / heap | 4.096 | 79 | 81 | 9 | 0 | 90 |
+| Curso / Curso_bplus | 4.096 | 5 | 9 | 9 | 129 | 147 |
+| Disciplina / Disc_bplus_fk | 4.096 | 106 | 113 | 9 | 129 | 251 |
+| Disciplina / Disc_idx_fk | 4.096 | 130 | 147 | 9 | 0 | 156 |
+| Curso / Curso_hashidx | 4.096 | 4 | 18 | 9 | 0 | 27 |
+| Aluno / heap | 4.096 | 1.022 | 1.025 | 9 | 0 | 1.034 |
+| Aluno / AlunoC_bplus_fk | 4.096 | 1.365 | 1.369 | 9 | 129 | 1.507 |
+| Aluno / AlunoC_idx_fk | 4.096 | 1.087 | 1.099 | 9 | 0 | 1.108 |
+| Inscricao_Aluno_Turma / heap | 4.096 | 715 | 721 | 9 | 0 | 730 |
+| Aluno / Aluno_bplus | 4.096 | 1.308 | 1.313 | 9 | 129 | 1.451 |
+| Inscricao_Aluno_Turma / Insc_bplus_fk | 4.096 | 1.145 | 1.153 | 9 | 129 | 1.291 |
+| Inscricao_Aluno_Turma / Insc_idx_fk | 4.096 | 20.795 | 20.803 | 9 | 0 | 20.812 |
+| Aluno / Aluno_hashidx | 4.096 | 1.164 | 1.170 | 9 | 0 | 1.179 |
+| Turma / Turma_bplus | 4.096 | 222 | 225 | 9 | 129 | 363 |
+| Aluno / Aluno_bplus_prof | 4.096 | 3.340 | 3.347 | 9 | 129 | 3.485 |
+| Turma / Turma_bplus_prof | 4.096 | 2.255 | 2.267 | 9 | 129 | 2.405 |
+| Detalhes_do_Aluno / Det_heap | 4.096 | 702 | 705 | 9 | 0 | 714 |
+| Aluno / Aluno_bplus_hashCPF | 4.096 | 1.450 | 1.458 | 9 | 129 | 1.596 |
+| Detalhes_do_Aluno / Det_hashCPF | 4.096 | 852 | 858 | 9 | 0 | 867 |
+| Aluno / heap | 4.096 | 1.022 | 1.025 | 9 | 0 | 1.034 |
+| Aluno / bplus_DRE | 4.096 | 1.308 | 1.313 | 9 | 65 | 1.387 |
+| Aluno / hash_DRE | 4.096 | 2.500 | 2.505 | 9 | 0 | 2.514 |
+| Aluno / heap_hashCPF_bplusCR | 4.096 | 1.301 | 1.316 | 9 | 0 | 1.325 |
+| Inscricao_Aluno_Turma / Insc_bplus_DRE | 4.096 | 1.145 | 1.153 | 9 | 65 | 1.227 |
+| Inscricao_Aluno_Turma / Insc_hash_DRE | 4.096 | 1.025 | 1.033 | 9 | 0 | 1.042 |
+| Aluno / heap_bplusidx_CR | 4.096 | 1.151 | 1.163 | 9 | 0 | 1.172 |
+| Aluno / heap | 4.096 | 1.022 | 1.025 | 9 | 0 | 1.034 |
+| Aluno / bplus_CR | 4.096 | 1.364 | 1.369 | 9 | 65 | 1.443 |
+| Aluno / heap_bplusidx_CR | 4.096 | 1.151 | 1.163 | 9 | 0 | 1.172 |
+| Aluno / bplus_DRE | 4.096 | 1.308 | 1.313 | 9 | 65 | 1.387 |
+| Aluno / heap_bplusidx_DRE | 4.096 | 1.118 | 1.123 | 9 | 0 | 1.132 |
+| Aluno / hash_DRE | 4.096 | 2.500 | 2.505 | 9 | 0 | 2.514 |
+| Aluno / heap_hashidx | 4.096 | 1.164 | 1.170 | 9 | 0 | 1.179 |
+| Aluno / heap_bplusidx | 4.096 | 1.118 | 1.123 | 9 | 0 | 1.132 |
+
+**Parâmetros observados dos índices.** P = organização primária; S = índice secundário. Para Hash a altura 1 é uma convenção de interface; a média e o máximo representam blocos de overflow por bucket (não incluem o bucket primário). A B+ secundária inclui as páginas de referências na contagem de blocos ativos. Configurações idênticas quanto às métricas da tabela são apresentadas uma só vez; a tabela completa permanece no CSV.
+
+| Relação / campo | Tipo | P/S | Altura | Fan-out | Blocos ativos | Buckets | Overflow médio / máx. |
+|---|---|---|---:|---:|---:|---:|---:|
+| Curso / codigo | bplus | P | 2 | 341 | 5 | — | — |
+| Disciplina / cod_curso | bplus | P | 2 | 205 | 106 | — | — |
+| Disciplina / cod_curso | bplus | S | 1 | 341 | 51 | — | — |
+| Curso / codigo | hash | S | 1 | — | 1 | 1 | 0,000 / 0 |
+| Aluno / cod_curso | bplus | P | 3 | 205 | 1.365 | — | — |
+| Aluno / cod_curso | bplus | S | 1 | 341 | 65 | — | — |
+| Aluno / DRE | bplus | P | 3 | 341 | 1.308 | — | — |
+| Inscricao_Aluno_Turma / DRE | bplus | P | 3 | 205 | 1.145 | — | — |
+| Inscricao_Aluno_Turma / DRE | bplus | S | 2 | 341 | 20.080 | — | — |
+| Aluno / DRE | hash | S | 1 | — | 142 | 93 | 0,527 / 1 |
+| Turma / numero | bplus | P | 2 | 341 | 222 | — | — |
+| Aluno / prof_orientador | bplus | S | 2 | 89 | 2.032 | — | — |
+| Turma / professor | bplus | S | 2 | 89 | 2.033 | — | — |
+| Aluno / CPF | hash | S | 1 | — | 142 | 99 | 0,434 / 1 |
+| Detalhes_do_Aluno / CPF | hash | S | 1 | — | 150 | 111 | 0,351 / 1 |
+| Aluno / DRE | hash | P | 1 | — | 2.500 | 2500 | 0,000 / 0 |
+| Aluno / CPF | hash | S | 1 | — | 150 | 111 | 0,351 / 1 |
+| Aluno / CR | bplus | S | 2 | 341 | 129 | — | — |
+| Inscricao_Aluno_Turma / DRE | hash | P | 1 | — | 1.025 | 767 | 0,336 / 1 |
+| Aluno / CR | bplus | P | 3 | 205 | 1.364 | — | — |
+| Aluno / DRE | bplus | S | 2 | 341 | 96 | — | — |
+
+**Ocupação antes e depois da manutenção (B = 4096).**
+
+| Relação / método | Ativos antes / depois | Reserva permanente antes / depois | Reserva total antes / depois |
+|---|---:|---:|---:|
+| Aluno / heap | 1.022 / 1.022 | 1.025 / 1.025 | 1.034 / 1.034 |
+| Aluno / bplus_DRE | 1.308 / 1.308 | 1.313 / 1.313 | 1.387 / 1.387 |
+| Aluno / hash_DRE | 2.500 / 2.500 | 2.505 / 2.505 | 2.514 / 2.514 |
+| Aluno / heap_hashCPF_bplusCR | 1.301 / 1.322 | 1.316 / 1.340 | 1.325 / 1.349 |
+| Inscricao_Aluno_Turma / Insc_bplus_DRE | 1.145 / 1.145 | 1.153 / 1.153 | 1.227 / 1.227 |
+| Inscricao_Aluno_Turma / Insc_hash_DRE | 1.025 / 1.109 | 1.033 / 1.113 | 1.042 / 1.122 |
+
+O Heap de Aluno mantém 1.025 blocos reservados em seu arquivo permanente. Com dois índices secundários, a reserva permanente cresce de 1.316 para 1.340 blocos (24 blocos, 98.304 bytes), enquanto a contagem ativa cresce em 21 blocos. No Hash de Inscrição, a reserva aumenta de 1.033 para 1.113 blocos (80 blocos, 327.680 bytes), embora a ocupação ativa cresça em 84: parte da capacidade já estava disponível no extent anterior. A B+ primária de Inscrição permanece em 1.153 blocos reservados permanentes. Esses resultados mostram por que ocupação ativa e capacidade reservada não são intercambiáveis.
+
+A existência de um arquivo de referências vazio nos índices B+ de DRE e CR ainda implica um bloco de cabeçalho; em Inscrição, o arquivo de referências contém 20.000 blocos ativos (atributo não único). A organização Heap mais esse índice reserva 20.803 blocos permanentes (85.209.088 bytes), contra 1.153 blocos da B+ primária por DRE; o custo de espaço é relevante para a escolha física.
 
 ## 4. Metodologia experimental
 
@@ -382,7 +475,7 @@ A referência SQLite contém os mesmos registros, restrições de chave e FKs. P
 | Diferença relativa | dif_rel; para T estimado não nulo, interpretar como (T medido − T estimado) / T estimado. |
 | Ocupação | arquivo separado *_ocupacao.csv com dados, overflow, indice, total e registros por estrutura e momento. |
 
-A ocupação dos CSVs é **ativa**, não a extensão integral dos arquivos. O método `FileManager.header(fid)` fornece `num_alocados`, `num_livres`, `proximo` e `extents`. A reserva física em bytes é B(1 + num_alocados), incluindo cabeçalho; os blocos ativos são proximo − 1 − num_livres. Para um único arquivo com a blocos ativos e extents de 8 blocos, 1 + 8⌈a/8⌉ é somente um limite inferior, não uma medida, pois a reserva pode conter blocos livres. Devem ser somados os arquivos de dados, índices e referências relevantes, sem confundir contagem ativa com espaço reservado. Os CSVs não preservam os cabeçalhos por arquivo; a medida integral permanece pendente. Fonte: [file_manager.py](../src/storage/file_manager.py), [config/base.yaml](../config/base.yaml).
+A ocupação dos CSVs é **ativa**, não a extensão integral dos arquivos. O método `FileManager.header(fid)` fornece `num_alocados`, `num_livres`, `proximo` e `extents`. A reserva física em bytes é B(1 + num_alocados), incluindo cabeçalho; os blocos ativos são proximo − 1 − num_livres. Para um único arquivo com a blocos ativos e extents de 8 blocos, 1 + 8⌈a/8⌉ é somente um limite inferior, não uma medida, pois a reserva pode conter blocos livres. Devem ser somados os arquivos de dados, índices e referências relevantes, sem confundir contagem ativa com espaço reservado. Os CSVs de E17 não preservam cabeçalhos por arquivo; a seção 3.5 e os arquivos de diagnóstico E18 apresentam a reserva observada em cargas complementares, inclusive antes/depois da manutenção. Fonte: [file_manager.py](../src/storage/file_manager.py), [config/base.yaml](../config/base.yaml).
 
 Como referência para comparação, para relações r e s, br e bs blocos, nr tuplas da externa, M páginas de trabalho e h altura do índice:
 
@@ -586,7 +679,7 @@ Nesse BNL, nenhuma relação cabe em M−2 e a interna é relida seis vezes; as 
 Dobrar B reduz a varredura aproximadamente à metade; BNL cai por fatores de 4,23 e 4,51. M=10 páginas permanece fixo, mas a memória em bytes cresce com B: não é uma comparação com memória em bytes constante.
 
 Manutenção (remove 5% e reinsere os mesmos registros de Aluno): Heap 3 980, B+ 4 007 e Hash 4 000 transferências; Heap com dois
-índices secundários (hash(CPF) + B+(CR)) 9 428 — **os dois índices mais que dobram as transferências totais**. As gravações passam de 1.990 para 4.545 (2,28 vezes). O índice Hash(CPF) cresce de 150 para 171 blocos; o Hash primário de Inscrição passa de 258 para 342 blocos de overflow. Os demais totais ativos permanecem estáveis. Fonte: manutencao.csv e manutencao_ocupacao.csv.
+índices secundários (hash(CPF) + B+(CR)) 9 428 — **os dois índices mais que dobram as transferências totais**. As gravações passam de 1.990 para 4.545 (2,28 vezes). O índice Hash(CPF) cresce de 150 para 171 blocos; o Hash primário de Inscrição passa de 258 para 342 blocos de overflow. Os demais totais ativos permanecem estáveis. Fonte: manutencao.csv e manutencao_ocupacao.csv. A seção 3.5 complementa esses resultados com os extents efetivamente reservados por arquivo antes/depois.
 
 ![Figura 11 — Efeito do tamanho do bloco](../results/completo/plots/block_size_medido_estimado.png)
 
@@ -626,7 +719,7 @@ As 121 configurações e 580 observações registradas apresentam validação po
 
 Para cargas mistas, B+ primária no atributo mais consultado é um compromisso entre igualdade, faixas e junção ordenada. Hash primário favorece igualdade; Heap favorece varredura e manutenção. A escolha de índices auxiliares depende da seletividade, multiplicidade, custo de manutenção e espaço.
 
-**Limitações remanescentes:** tamanhos médios codificados foram reproduzidos e registrados na seção 3.4; os parâmetros físicos dos índices e a reserva real por extents ainda exigem a carga diagnóstica descrita nas seções 3.4 e 4.3. A validação por checksum não é igualdade atributo a atributo; o tempo de parede é variável. Antes da entrega, completar as estatísticas físicas e conferir a renderização do PDF, incluindo gráficos e diagrama.
+**Limitações:** os tamanhos dos registros, estatísticas de catálogo e reserva física foram reproduzidos em cargas diagnósticas complementares (seções 3.4–3.5), não extraídos retroativamente dos arquivos originais da campanha. Não se mediu o pico simultâneo de espaço temporário durante a execução das consultas. A validação por checksum não é igualdade atributo a atributo; o tempo de parede é variável. As recomendações aplicam-se às configurações e à distribuição de dados medidas.
 
 ## Referências
 

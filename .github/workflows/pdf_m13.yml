@@ -18,7 +18,9 @@ jobs:
           command -v pandoc && command -v dot || (sudo apt-get update -qq && sudo apt-get install -y pandoc graphviz)
           pip install matplotlib weasyprint pymupdf
       - name: Renderizar
-        run: python -m relatorio.gerar_pdf_m13
+        run: |
+          python -m py_compile relatorio/gerar_pdf_m13.py
+          python -m relatorio.gerar_pdf_m13
       - name: Verificação de PDF
         run: |
           python - <<'PY'
@@ -27,7 +29,7 @@ jobs:
           p = Path("relatorio/relatorio_tecnico.pdf")
           d = fitz.open(p)
           s = "\n".join(page.get_text() for page in d)
-          for k in ["Matheus de Sousa Oliveira", "123536584", "Recomendações", "580", "Figura 12"]:
+          for k in ["Matheus de Sousa Oliveira", "123536584", "Recomendações", "580", "Figura 12", "Parâmetros físicos e espaço reservado", "20.803"]:
               assert k.lower() in s.lower(), k
           assert len(d) >= 10
           print(f"{len(d)} páginas, {p.stat().st_size} bytes")
