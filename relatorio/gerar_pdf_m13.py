@@ -76,8 +76,10 @@ def main():
         diagram = tmp / "arquitetura.svg"
         subprocess.run(["dot", "-Tsvg", "-o", str(diagram)], input=DOT,
                        text=True, encoding="utf-8", check=True)
-        body, n = re.subn(r'(?ms)^```mermaid\n.*?^```[ \t]* 
-                          f"![Arquitetura em quatro camadas]({diagram.as_uri()})", body)
+        fence = chr(96) * 3
+        pattern = r"(?ms)^" + fence + r"mermaid\n.*?^" + fence + r"[ \t]*$"
+        body, n = re.subn(pattern,
+                          lambda m: f"![Arquitetura em quatro camadas]({diagram.as_uri()})", body)
         assert n == 1, "diagrama não encontrado"
         count = 0
         def formula(m):
@@ -88,32 +90,9 @@ def main():
             return f"\n\n![Equação {count}]({p.as_uri()})\n\n"
         body = re.sub(r'\$\$([\s\S]*?)\$\$', formula, body)
         assert count == 4, "quantidade de fórmulas alterada"
-        cover_html = convert(cover)
-        body_html = convert(body)
-        assert len(re.findall(r'<img\b', body_html)) >= 16, "figuras ausentes"
-        document = ('<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">'
-                    '<title>Relatório técnico — Avaliação 2</title><style>' + CSS
-                    + '</style></head><body><section class="cover">'
-                    + cover_html + '</section>' + body_html + '</body></html>')
-        out = REL / "relatorio_tecnico.pdf"
-        HTML(string=document, base_url=str(REL) + "/").write_pdf(out)
-        assert out.stat().st_size > 100_000
-        print(out)
-
-if __name__ == "__main__":
-    main()
-, 
-                          f"![Arquitetura em quatro camadas]({diagram.as_uri()})", body)
-        assert n == 1, "diagrama não encontrado"
-        count = 0
-        def formula(m):
-            nonlocal count
-            count += 1
-            p = tmp / f"formula-{count}.svg"
-            math_to_image("$" + m.group(1).strip() + "$", p, dpi=180, format="svg")
-            return f"\n\n![Equação {count}]({p.as_uri()})\n\n"
-        body = re.sub(r'\$\$([\s\S]*?)\$\$', formula, body)
-        assert count == 4, "quantidade de fórmulas alterada"
+        # Validar figuras locais antes da renderização.
+        for name in re.findall(r"!\[[^\]]*\]\((\.\./[^)]+)\)", body):
+            assert (REL / name).is_file(), name
         cover_html = convert(cover)
         body_html = convert(body)
         assert len(re.findall(r'<img\b', body_html)) >= 16, "figuras ausentes"
