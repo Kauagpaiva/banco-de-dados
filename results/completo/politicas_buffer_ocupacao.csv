@@ -4,4 +4,4 @@ politicas_buffer,Inscricao_Aluno_Turma,heap,organizacao,carga,715,0,0,715,100000
 politicas_buffer,Inscricao_Aluno_Turma,heap,organizacao,carga,715,0,0,715,100000
 politicas_buffer,Aluno,Aluno_bplus,organizacao,carga,1302,0,6,1308,20000
 politicas_buffer,Aluno,heap_bplusidx_CR,organizacao,carga,1022,0,0,1022,20000
-politicas_buffer,Aluno,heap_bplusidx_CR,indice(CR),carga,0,0,20129,20129,
+politicas_buffer,Aluno,heap_bplusidx_CR,indice(CR),carga,0,0,129,129,

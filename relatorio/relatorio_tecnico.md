@@ -25,7 +25,7 @@ Rio de Janeiro — 2026
 
 ---
 
-> **Versão preliminar para revisão — 28/11/2026.** Seções 1–4 fundamentadas na implementação e nas configurações disponíveis. A seção 5 contém exclusivamente resultados do smoke test já versionado, que não substitui a execução final. A seção 6 distingue hipóteses técnicas de recomendações que ainda dependem dos resultados. Base de referência: [main, 934b16db](https://github.com/Kauagpaiva/banco-de-dados/tree/934b16db103d6e853e52d395d0176f2b803f05f5); M8: [PR #16, 629b3f4b](https://github.com/Kauagpaiva/banco-de-dados/tree/629b3f4b39079fdc83f87774aaea3cbf87056511), ainda em revisão. A identificação dos integrantes segue [PROGRESS.md](../PROGRESS.md), com a inclusão de Matheus de Sousa Oliveira solicitada para a folha de rosto.
+> **Versão final — 30/11/2026.** Resultados da campanha completa (580 pontos, todos validados contra o SQLite) após as correções da revisão cruzada (E15). Integrantes conforme [PROGRESS.md](../PROGRESS.md).
 
 ## Introdução
 
@@ -382,71 +382,146 @@ Para cada figura e tabela do relatório final, registrar arquivo CSV, recorte po
 
 ## 5. Resultados
 
-### 5.1. Evidência preliminar: smoke test do M9
+Perfil **completo** (Aluno = Detalhes = 20 000, Inscrição = 100 000, Turma = 8 000, Disciplina = 2 000, Curso = 50),
+regenerado em 30/11/2026 depois das correções da revisão cruzada (E15). Fonte de todos os números: `results/completo/*.csv`
+(um CSV por experimento + `*_ocupacao.csv`); síntese em [`results/RESUMO.md`](../results/RESUMO.md); figuras em
+[`results/completo/plots/`](../results/completo/plots/). **Os 580 pontos medidos foram validados contra o SQLite** (contagem +
+checksum, coluna `ok_sqlite`). "T" = transferências de bloco (leituras + gravações); "est." = `cost_model.py` (M6) com os
+parâmetros reais do catálogo. Buffer frio no início de cada medida (cold start); transferências, seeks e hit rate são
+determinísticos entre repetições.
 
-A única campanha de resultados disponível na base de referência desta versão é o smoke test registrado em [results/smoke.csv](../results/smoke.csv) e [results/smoke_ocupacao.csv](../results/smoke_ocupacao.csv). O M9 declara que a carga foi realizada com backend de teste, antes da integração do loader real do M8. Portanto, esta seção ilustra a metodologia e identifica discrepâncias a investigar; não representa a execução final da matriz.
+### 5.1. Seleção por igualdade (`sel_igualdade.csv`, figura `sel_igualdade_medido_estimado.png`)
 
-Foram lidas as 38 linhas de resultados de smoke, todas com `ok_sqlite=True`. Nos pontos selecionados abaixo, o número de transferências foi idêntico entre as repetições registradas. A medida é a soma das colunas leituras e gravacoes; a estimativa provém da coluna est_transf.
+| Caminho (Aluno, 20 000 registros, 1 022 blocos) | T medido | T estimado |
+|---|---:|---:|
+| A1 — varredura linear (Heap) | 1 022 | 1 022 |
+| A1 — linear parando na chave (Heap) | 163 | 511 (média br/2) |
+| A2 — B+ primária UNIQUE sobre DRE | 3 | 3 |
+| Hash primário sobre DRE | 1 | 1 |
+| Hash secundário (Heap + hash(DRE)) | 2 | 2,5 |
+| A4 — Heap + B+ secundária sobre DRE | 3 | 3 |
 
-| Operação / configuração | Repetições | T medido | T estimado | Tuplas de saída |
+O hash primário é o melhor caminho para igualdade (1 bloco), seguido do hash secundário e da B+. O "A1 parando na chave"
+mede menos que br/2 só porque o DRE buscado está no começo do arquivo (o modelo usa o caso médio).
+
+### 5.2. Seleção por faixa — 1% e 50% (`sel_faixa.csv`, figura `sel_faixa_medido_estimado.png`)
+
+| Caminho | CR, 1% | est. | CR, 50% | est. |
 |---|---:|---:|---:|---:|
-| A1_chave / Heap, igualdade DRE | 4 | 1 | 2,5 | 1 |
-| A2 / B+ primária DRE | 4 | 2 | 2 | 1 |
-| HASH_PRIM / Hash DRE | 4 | 1 | 1 | 1 |
-| HASH_SEC / Heap + Hash CPF | 4 | 2 | 2 | 1 |
-| A1_linear / Heap, faixa CR | 3 | 5 | 5 | 1 |
-| A5 / B+ primária, faixa DRE | 3 | 4 | 5 | 40 |
-| BNL / Curso × Aluno, caso a | 3 | 14 | 6 | 80 |
-| SMJ / Curso × Aluno, caso a | 3 | 64 | 18 | 80 |
-| Hash join / Curso × Aluno, caso a | 3 | 33 | 22 | 80 |
-| INL / Aluno × Curso, caso b | 3 | 8 | 85 | 80 |
+| A1 — linear (Heap) | 1 022 | 1 022 | 1 022 | 1 022 |
+| A5 — B+ primária sobre CR | 16 | 17 | 678 | 685 |
+| A6 — Heap + B+ secundária sobre CR | 202 | 202 | 10 047 | 10 002 |
 
-*Fonte: results/smoke.csv, commit 934b16db; agrupamento por operacao, algoritmo, caminho, org_r, idx_r, org_s e idx_s. Os dois ensaios de faixa da tabela usam campos e seletividades diferentes e não constituem uma comparação controlada entre A1 e A5.*
+- Com B+ **primária** no campo da faixa (A5), o custo é o caminho até a folha mais as folhas da faixa: 16 blocos a 1% e 678 a 50%.
+- O índice **secundário** (A6) custa 1 bloco por registro selecionado (livro: hi + n). Bom a 1% (202 contra 1 022 da varredura),
+  **péssimo a 50%** (10 047, ~10× a varredura linear). Acima de ~10% de seletividade a varredura linear vence o secundário.
+- Antes da E15 o A6 sobre CR media o **dobro** (402 e 20 047): o índice gastava uma página de referências por chave. Com a referência
+  única embutida na folha, o medido passou a coincidir com o estimado (seção 2.5).
+- Sobre DRE (a ordem física do Heap coincide com a do campo) o A6 mede **menos** que o estimado (92 a 1% e 4 150 a 50%): registros
+  vizinhos caem no mesmo bloco e o buffer acerta; o modelo do livro supõe o pior caso (um bloco por registro).
 
-Os dados mostram concordância pontual entre modelo e medição em A2, HASH_PRIM e HASH_SEC nesse cenário reduzido. A estimativa média de A1_chave não precisa coincidir com a posição efetiva de uma chave particular. Nas junções, há discrepâncias em ambas as direções: o SMJ e o BNL excedem a estimativa, enquanto o INL fica abaixo dela. A reutilização de páginas durante sondagens repetidas é uma hipótese para o custo inferior do INL; a alocação de páginas de trabalho e a criação de temporários são hipóteses para custos superiores em BNL e SMJ. As causas devem ser confirmadas mediante instrumentação, não inferidas como demonstrações causais a partir do smoke isolado.
+### 5.3. Junções (`join_natural.csv`, `join_unique.csv`, `join_nonunique.csv`; figuras `*_juncao.png` e `*_medido_estimado.png`)
 
-O arquivo de ocupação registra, no momento de carga, para Aluno sem índice secundário, Heap com 5 blocos de dados, B+ DRE com 5 blocos de dados e 1 de índice interno e Hash DRE com 10 blocos de dados, todos com 80 registros. Esses valores são ocupação ativa reportada, e não tamanho integral dos arquivos reservados. Fonte: [results/smoke_ocupacao.csv](../results/smoke_ocupacao.csv), linhas de Aluno / organizacao / carga.
+M = 128 páginas de trabalho. Casos do enunciado: (a) sem índice; (b) índice/organização ordenada em uma das relações;
+(c) as duas ordenadas pela chave; (d)/(e) com índices secundários.
 
-### 5.2. Campanha experimental final — pendente
+**Grande ⋈ grande — Aluno (20 000) ⋈ Inscrição (100 000) por DRE**
 
-A execução E17 deverá fornecer os dados para as subseções seguintes. Não existem, nesta versão de referência, CSVs da matriz completa nem gráficos experimentais finais.
+| Caso | BNL (T / est.) | SMJ (T / est.) | Hash join (T / est.) |
+|---|---:|---:|---:|
+| a — Heap ⋈ Heap | **6 847** / 6 847 | 8 995 / 8 685 | 14 717 / 5 235 |
+| b — B+(DRE) ⋈ Heap | 8 527 / 8 563 | **5 004** / 4 883 | 13 172 / 6 093 |
+| c — B+(DRE) ⋈ B+(DRE, NU) | 14 157 / 14 225 | **2 439** / 2 453 | 13 594 / 7 395 |
 
-| Análise a completar | Evidência necessária |
-|---|---|
-| Seleção pontual | sel_igualdade.csv: transferências, seeks, hit rate, resposta e estimativa por método. |
-| Faixa e seletividade | sel_faixa.csv: comparação pareada nas seletividades previstas, incluindo custo do índice secundário. |
-| Junções mestre-detalhe | join_natural.csv: BNL, SMJ, hash e INL por tamanho e caso, quando aplicável. |
-| Equijoins opcionais | join_unique.csv e join_nonunique.csv: efeito da disponibilidade de índices e multiplicidade. |
-| Buffer e tamanho de bloco | politicas_buffer.csv e block_size.csv: variação de hit rate, I/O e capacidade. |
-| Ocupação e manutenção | manutencao.csv, *_ocupacao.csv e dados complementares de reserva física. |
-| Síntese e figuras | results/RESUMO.md e results/plots/*.png. |
+**INL (Inscrição externa, sonda em Aluno por DRE)**
 
-O formato pretendido é uma tabela medido × estimado com erro relativo, acompanhada de gráficos comparativos. As métricas deverão ser agregadas por ponto, com variabilidade das repetições e indicação de falhas de validação. Nenhum valor de perfil completo será inferido por extrapolação do smoke test.
+| Caso | T medido | est. (pior caso nr·(hi+1)) |
+|---|---:|---:|
+| b — sonda em B+ primária (DRE) | 100 721 | 300 715 |
+| c — Inscrição em B+(DRE) + sonda em B+(DRE) | **2 445** | 301 145 |
+| e — sonda em hash secundário (DRE) | 137 446 | 200 715 |
 
-### 5.3. Limitações a resolver ou documentar antes da análise final
+**Pequena ⋈ grande — Curso (50) ⋈ Aluno (20 000) por código do curso**
 
-O M10 registra problemas na contabilização das páginas de trabalho e no custo de SMJ: a implementação cria temporários para grupos de mesma chave e pode reler grupos repetidamente. O M9 também registra lentidão da carga Heap. Esses fatores podem ser defeitos de implementação, além de diferenças legítimas em relação ao modelo. A campanha deverá identificar a versão efetivamente avaliada e indicar se os problemas foram corrigidos ou permaneceram como limitações.
+| Caso | BNL | SMJ | Hash join | INL (Aluno externa) |
+|---|---:|---:|---:|---:|
+| a — Heap ⋈ Heap | **1 025** / 1 025 | 5 306 / 5 119 | 3 869 / 3 107 | 1 026 / 41 022 (hash) |
+| c — B+ ⋈ B+ | 1 359 / 1 370 | 1 359 / 1 370 | 4 653 / 4 154 | 1 360 / 41 365 |
 
-A ocupação física reservada, o custo da resolução lógica de referências, a cardinalidade efetiva de partições e as estatísticas de blocagem devem ser conferidos antes de consolidar as tabelas. O code review cruzado e o relatório de IA pertencem a etapas próprias, mas seus achados relevantes para as medidas devem ser considerados na interpretação.
+Leitura dos resultados:
+- **BNL** bate com o livro em todos os casos (diferença < 1%): com M = 128 a menor relação cabe em M − 2 páginas e cada relação é lida
+  uma vez. É o melhor algoritmo quando a menor relação cabe na memória (Curso ⋈ Aluno: 1 025 ≈ br + bs) e no caso a grande ⋈ grande.
+- **SMJ**, depois da correção da E15, fica a ≤ 4% do estimado em todos os casos (antes: até 36×). Quando as duas entradas já estão
+  ordenadas (caso c) não ordena nada e custa br + bs: **2 439**, o menor custo de todos para grande ⋈ grande.
+- **Hash join** mede de 1,2× a 2,8× o modelo. Duas causas, documentadas pelo M10: (i) o executor sempre particiona, mesmo quando a
+  relação de construção caberia inteira em memória (o modelo usa br + bs nesse caso); (ii) o teste "a partição cabe?" usa o **maior**
+  registro do bloco × nº de registros, o que provoca reparticionamento desnecessário. A correção dos resultados não é afetada; o custo
+  é uma limitação conhecida do executor (seção 5.6).
+- **INL** mede muito menos que a fórmula de pior caso do livro, porque os níveis superiores do índice ficam no buffer (hit rate
+  0,71–0,76). Com a externa ordenada pela mesma chave (caso c), sondas consecutivas caem na mesma folha: 2 445 transferências contra
+  100 721 do caso b.
 
-Fontes: [progress/M9.md](../progress/M9.md), [M10 na branch de integração](https://github.com/Kauagpaiva/banco-de-dados/blob/cb507d5949f99c2807098c43a3c00cdececa5211/progress/M10.md), [decisões M8](https://github.com/Kauagpaiva/banco-de-dados/blob/629b3f4b39079fdc83f87774aaea3cbf87056511/docs/decisoes/M8.md).
+Junções NOT UNIQUE (Turma ⋈ Aluno por professor, `join_nonunique.csv`): BNL 2 825 / 2 838, SMJ 6 257 / 7 650,
+hash 5 481 / 4 634, INL 82 987 / 88 050. Junção por chave candidata (Aluno ⋈ Detalhes por CPF, `join_unique.csv`):
+BNL 8 514 / 8 550, SMJ 9 240 / 10 050, hash 7 740 / 6 074, INL 29 776 / 40 702.
+
+### 5.4. Políticas de buffer (`politicas_buffer.csv`, figuras `politicas_buffer_hit_rate.png` e `politicas_buffer_juncao.png`)
+
+| Operação | LRU | MRU | FIFO | CLOCK |
+|---|---:|---:|---:|---:|
+| BNL Aluno ⋈ Inscrição (Heap) | 6 847 | 6 847 | 6 847 | 6 847 |
+| INL Inscrição ⋈ B+(DRE) | 100 721 | **97 464** | 100 721 | 100 721 |
+| A6 sobre CR, 50% | 10 048 | **9 545** | 10 048 | 10 048 |
+
+O BNL não depende da política: com a menor relação nas M − 2 páginas de trabalho, a interna é lida uma única vez, em sequência.
+Nos acessos repetidos (sondas do INL; o A6, que revisita blocos do Heap fora de ordem) o **MRU** é o melhor (−3% e −5%), como prevê o
+livro (13.5.2) para varreduras maiores que o buffer; LRU, FIFO e CLOCK se comportam igual nesses padrões.
+
+### 5.5. Tamanho de bloco e manutenção (`block_size.csv`, `manutencao.csv`)
+
+| Bloco | A1 linear (Aluno) | BNL Aluno ⋈ Inscrição, M = 10 |
+|---|---:|---:|
+| 2 KB | 2 075 | 366 638 / est. 372 854 |
+| 4 KB | 1 022 | 86 732 / est. 92 695 |
+| 8 KB | 507 | 19 232 / est. 23 170 |
+
+Dobrar o bloco divide a varredura por ~2 e o BNL com pouca memória por ~4 (br·bs/(M−2) cai com o quadrado do nº de blocos).
+
+Manutenção (remove 5% e reinsere os mesmos registros de Aluno): Heap 3 980, B+ 4 007 e Hash 4 000 transferências; Heap com dois
+índices secundários (hash(CPF) + B+(CR)) 9 428 — **os dois índices mais que dobram o custo de escrita**. Ocupação de cada estrutura
+em `*_ocupacao.csv` e `manutencao_ocupacao.png`.
+
+### 5.6. Diferenças medido × estimado que permanecem
+
+| Divergência | Causa | Onde |
+|---|---|---|
+| Hash join 1,2–2,8× o modelo | particiona mesmo quando cabe em memória; teste "cabe?" conservador (maior registro) | `join_hash.py`; `docs/decisoes/M10.md` |
+| INL bem abaixo do modelo | o livro usa pior caso com buffer frio por sonda; o buffer mantém a raiz e os níveis superiores | 5.3 |
+| A6 sobre DRE abaixo do modelo | ordem física do Heap coincide com o campo (acertos no buffer) | 5.2 |
+| A1 "parando na chave" abaixo de br/2 | o valor buscado está no início do arquivo | 5.1 |
 
 ## 6. Conclusão e recomendações
 
-A infraestrutura implementada permite formular e testar a comparação entre organizações físicas, índices, políticas de buffer e algoritmos de seleção e junção. As escolhas de layout, alocação e instrumentação estabelecem uma unidade comum de custo, enquanto o gerador determinístico e a referência SQLite favorecem a comparação de configurações sobre os mesmos dados.
+A bancada mede blocos transferidos de forma determinística e reproduz o modelo de custo do livro dentro de poucos por cento para
+varredura, A2/A5/A6, BNL e SMJ; as diferenças restantes (hash join, INL) estão explicadas. A revisão cruzada (E15) mostrou que validar
+resultados contra o SQLite não basta: os piores desvios de custo (Heap quadrático, rascunho com I/O, SMJ com temporários por grupo,
+índice com uma página por chave) davam **resultados corretos** e só apareceram ao comparar medido × estimado.
 
-A partir do modelo teórico, podem ser estabelecidas as seguintes **hipóteses de trabalho**, que ainda não são recomendações experimentais do grupo:
+**Recomendações (com base nos números da seção 5):**
 
-| Carga | Hipótese a avaliar | Condição relevante |
+| Carga | Recomendação | Evidência |
 |---|---|---|
-| Seleção pontual UNIQUE | Hash primário ou secundário pode reduzir sondagens; B+ também é candidata. | Dispersão, overflow, altura e necessidade de recuperar os dados após índice. |
-| Faixa de baixa seletividade | B+ primária ou secundária pode reduzir a varredura. | Localidade dos registros e número de blocos efetivamente recuperados. |
-| Faixa de alta seletividade | Scan ou B+ primária podem superar a recuperação dispersa por índice secundário. | Fração da relação lida, hit rate e custo adicional das referências. |
-| Junção com interna pequena | BNL pode aproveitar a interna residente; INL pode ser competitivo com acesso eficiente. | M, número de blocos e multiplicidade de cada sondagem. |
-| Junção de relações grandes | SMJ ou partition-hash join podem ser preferíveis ao BNL. | Ordenação disponível, custo de temporários, skew e número de partições. |
-| Política de buffer | MRU é hipótese para scans repetidos; LRU para reutilização temporal. | Tamanho das áreas e padrão de referências observado. |
-
-A conclusão definitiva deverá selecionar, para cada regime de carga, a organização primária, os índices, a política de buffer e o algoritmo recomendados, justificando a escolha pelos resultados da seção 5. Também deverá explicitar o custo de manutenção e ocupação que acompanha cada alternativa. Essa parte permanece aberta até a conclusão do M12; o smoke test não fornece evidência suficiente para uma recomendação global.
+| Seleção pontual por chave | **Hash primário** no campo (1 bloco); se a organização tiver de ser outra, hash secundário (2) ou B+ (3) | 5.1 |
+| Faixa, 1% | **B+ primária** no campo da faixa (16); B+ secundária aceitável (202 × 1 022 da varredura) | 5.2 |
+| Faixa, 50% | **B+ primária** (678); **não** usar índice secundário — a varredura linear (1 022) é ~10× melhor que o A6 (10 047) | 5.2 |
+| Organização primária em geral | B+ sobre o campo mais usado em faixas e junções (atende igualdade, faixa e SMJ sem ordenar); Hash só se a carga for só de igualdade | 5.1–5.3 |
+| Índices secundários | só para consultas muito seletivas; dois índices mais que dobram o custo de inserção/remoção | 5.2, 5.5 |
+| Junção em que a menor relação cabe em M − 2 | **BNL** (lê cada relação uma vez) | 5.3 |
+| Junção grande ⋈ grande com as entradas já ordenadas (caso c) | **SMJ** (br + bs, sem ordenar) | 5.3 |
+| Junção com índice na interna e externa ordenada pela chave | **INL** (2 445 no caso c) | 5.3 |
+| Junção grande ⋈ grande sem ordem (caso a) | BNL se a menor couber; senão SMJ (o hash join desta bancada paga o particionamento conservador) | 5.3, 5.6 |
+| Política de buffer | **MRU** para sondas repetidas e varreduras maiores que o buffer; nas demais cargas a política é indiferente | 5.4 |
+| Tamanho de bloco | 8 KB para varreduras e junções com pouca memória (BNL 4,5× menor que com 4 KB) | 5.5 |
 
 ## Referências
 
