@@ -126,3 +126,8 @@ Resultados registrados durante o desenvolvimento:
 | Suíte completa | 449 passed |
 | Testes esperadamente falhos | 70 xfailed |
 
+
+### [E15] Correções (feitas pelo P1, a pedido do grupo) — SMJ e hash join
+- **SMJ importava `tests.conftest` em código de produção** — src/executor/join_smj.py:22 (`from tests.conftest import ctx`) | Categoria: outro (arquitetura). Detectado em revisão. Removido.
+- **SMJ medido até 36× o estimado** — src/executor/join_smj.py (`_coletar_grupo`/`_merge`) | Categoria: memória da junção / eficiência. Detectado por `test_smj_dentro_de_20pct` (M10) e `results/RESUMO.md` (M12). Código bruto (tag raw-E12): cada grupo de chave copiado para 2 TempFiles e `for rec_r ...: for bloco_s in grupo_s.scan_blocos()` relia o grupo de s por tupla de r; o `MemoryBudget` não era usado; B+ já ordenada era reordenada. Correção: grupo de s nas M−2 páginas de trabalho (contabilizado no `MemoryBudget`), fallback BNL por lotes de r só quando o grupo não cabe; entrada B+ ordenada pela chave lida por `find_ordered` (coerente com `custo_smj(ordenado_r/s)`). Medido agora dentro de 20% (asserção no lugar do xfail).
+- **Hash join não reprodutível** — src/executor/join_hash.py:`_hash_particao` | Categoria: outro. Detectado no M12 (transferências variando entre execuções com chave str). Código bruto: `hash((nivel, chave)) % nh` (aleatorizado por PYTHONHASHSEED). Correção: FNV-1a 64 sobre `repr((nivel, chave))`.
