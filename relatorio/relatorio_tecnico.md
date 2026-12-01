@@ -304,24 +304,22 @@ A tabela apresenta o perfil completo, B=4096, após a carga. Definimos br ativo 
 
 Ocupação auxiliar de Aluno: Heap + Hash(DRE) = 1.022 + 142 = 1.164 blocos ativos; Heap + B+(DRE) = 1.022 + 96 = 1.118; Heap + B+(CR) = 1.022 + 129 = 1.151. Inscrição Heap + B+(DRE,NU) = 715 + 20.080 = 20.795 blocos ativos, evidenciando o custo de listas de referências para chaves repetidas. Fontes: `sel_igualdade_ocupacao.csv`, `sel_faixa_ocupacao.csv`, `join_natural_ocupacao.csv`.
 
-**Limitação:** os CSVs não exportam tamanhos médios codificados das cinco relações variáveis, V(R,A), alturas/fan-outs observados ou comprimento efetivo das cadeias de overflow. Não se pode inferir esses parâmetros de nr/br. Para medir o tamanho médio reproduzindo o gerador com semente 42, sem repetir as consultas, use o roteiro abaixo na versão identificada do projeto:
+### 3.4. Reprodução dos tamanhos efetivos dos registros
 
-```python
-from src.common.config import load_config
-from src.access.esquemas import ESQUEMAS
-from src.access.record import RecordCodec
-from src.bench.datagen import gerar_tabela
-cfg = load_config("completo")
-for nome, esquema in ESQUEMAS.items():
-    codec = RecordCodec(esquema)
-    n = soma = 0
-    for registro in gerar_tabela(cfg, nome):
-        soma += len(codec.encode(registro))
-        n += 1
-    print(nome, n, soma / n if n else 0)
-```
+Medição complementar realizada em 01/12/2026, fora das operações medidas da bancada: percorremos o gerador determinístico do perfil completo (semente 42) e codificamos cada registro com `RecordCodec.encode`. Os arquivos `datagen.py`, `record.py`, `esquemas.py`, `contracts.py`, `config.py`, `config/base.yaml` e `config/modulos/M7.yaml` foram verificados por SHA de blob Git e são idênticos na cópia local utilizada e na main 1a91287b. Esta é uma reprodução do conteúdo lógico, não uma nova campanha de I/O.
 
-O roteiro não foi executado nesta revisão. A exportação dos parâmetros do catálogo e da reserva física exige acesso à base da campanha ou carga complementar.
+| Relação | Registros | Soma de bytes codificados | Mín. (B) | Máx. observado (B) | Média (B) |
+|---|---:|---:|---:|---:|---:|
+| Curso | 50 | 10.451 | 187 | 234 | 209,0200 |
+| Disciplina | 2.000 | 309.070 | 130 | 180 | 154,5350 |
+| Turma | 8.000 | 680.128 | 80 | 89 | 85,0160 |
+| Aluno | 20.000 | 4.042.088 | 135 | 263 | 202,1044 |
+| Detalhes_do_Aluno | 20.000 | 2.762.316 | 94 | 177 | 138,1158 |
+| Inscricao_Aluno_Turma | 100.000 | 2.500.000 | 25 | 25 | 25,0000 |
+
+Fonte: [medição complementar dos registros](../results/estatisticas_registros.csv). O roteiro reproduzível usa a mesma função de geração e o mesmo codec do projeto; as médias excluem cabeçalhos, slots, índices, reserva e fragmentação. Não devem ser multiplicadas por br para inferir ocupação física.
+
+**Limitação:** os CSVs da campanha não exportam V(R,A), alturas/fan-outs observados por índice, comprimento efetivo das cadeias de overflow ou os cabeçalhos de todos os arquivos. Esses dados exigem nova carga diagnóstica (não uma nova matriz de consultas). A rotina auxiliar `relatorio/medir_estatisticas.py` separa a reprodução dos registros, catálogo e espaço reservado antes/depois da manutenção, de modo que os resultados não contaminem a medição original.
 
 ## 4. Metodologia experimental
 
@@ -628,7 +626,7 @@ As 121 configurações e 580 observações registradas apresentam validação po
 
 Para cargas mistas, B+ primária no atributo mais consultado é um compromisso entre igualdade, faixas e junção ordenada. Hash primário favorece igualdade; Heap favorece varredura e manutenção. A escolha de índices auxiliares depende da seletividade, multiplicidade, custo de manutenção e espaço.
 
-**Limitações remanescentes:** tamanhos médios codificados, parâmetros físicos dos índices e reserva real por extents não estão integralmente disponíveis nos CSVs; devem ser complementados conforme 3.3 e 4.3. A validação por checksum não é igualdade atributo a atributo; o tempo de parede é variável. Antes da entrega, completar as estatísticas físicas e conferir a renderização do PDF, incluindo gráficos e diagrama.
+**Limitações remanescentes:** tamanhos médios codificados foram reproduzidos e registrados na seção 3.4; os parâmetros físicos dos índices e a reserva real por extents ainda exigem a carga diagnóstica descrita nas seções 3.4 e 4.3. A validação por checksum não é igualdade atributo a atributo; o tempo de parede é variável. Antes da entrega, completar as estatísticas físicas e conferir a renderização do PDF, incluindo gráficos e diagrama.
 
 ## Referências
 
