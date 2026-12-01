@@ -47,10 +47,24 @@ def hash_join(
     )
 
 
+_FNV_BASE = 0xCBF29CE484222325
+_FNV_PRIMO = 0x100000001B3
+_MASCARA64 = (1 << 64) - 1
+
+
+def _fnv1a64(dado: bytes) -> int:
+    h = _FNV_BASE
+    for b in dado:
+        h = ((h ^ b) * _FNV_PRIMO) & _MASCARA64
+    return h
+
+
 def _hash_particao(valor: Any, nivel: int, nh: int) -> int:
-    """Distribui chaves iguais sempre para a mesma partição."""
+    """Distribui chaves iguais sempre para a mesma partição. FNV-1a 64 sobre `repr` (determinístico
+    entre execuções): o `hash()` do Python é aleatorizado para str (PYTHONHASHSEED), o que fazia as
+    transferências medidas variarem de uma execução para outra (aviso do M12, corrigido na E15)."""
     chave = chave_hash(valor)
-    return hash((nivel, chave)) % nh
+    return _fnv1a64(repr((nivel, chave)).encode("utf-8")) % nh
 
 
 def _tamanho_registro(rec: dict) -> int:
