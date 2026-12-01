@@ -97,6 +97,29 @@ um nó interno nasce com menos de ⌈n/2⌉ filhos, **violando a ocupação mín
 **F — M2 · `context.py` (sem fragmento recuperável)**: o log registra que a 1ª versão importava `FileManager`/`BufferManager` direto na camada `access`
 (quebrava `test_imports_respeitam_camadas`). O código **não está** em nenhuma tag (`raw-E03/E04` ainda tinham `context.py` como stub): evidência de processo perdida.
 
+**G — M2 · `heap.py` (tag `raw-E04`), achado na E15 (RC por P1)**: o mapa de espaço livre era mantido mas nunca consultado.
+```python
+for bno in self._blocos:                           # pina TODOS os blocos a cada insert
+    with self.bm.page(self.fid, bno, self.area) as fr:
+        self._compactar_se_necessario(fr, bno)     # e ainda copia/compacta cada página visitada
+        slot = self.page.insert(fr.data, data)
+...
+self.bm.set_header(self.fid, blocos=list(self._blocos), n=self._n)   # lista inteira no bloco 0
+```
+
+**H — M5J · `join_smj.py` (1º commit de implementação, tag `raw-E12`)**: código de produção importando o pytest e merge com temporário por grupo.
+```python
+from tests.conftest import ctx                     # produção dependendo da suíte de testes
+...
+for rec_r in bloco_r:
+    for bloco_s in grupo_s.scan_blocos(False):     # relê o grupo de s para CADA tupla de r
+```
+
+**I — M8 · `secondary_bplus.py` (tag `raw-E08`)**: `bno = self._novo(0, [dado])` para toda chave nova — campo quase único (CR) ⇒ 1 página de referências por registro.
+
+**J — M1 · `file_manager.py`/`buffer_manager.py` (tags `raw-E01`/`raw-E02`), achados do RC por P5**: `a.livres.pop(0)`/`a.livres.insert(0, bno)`
+(O(n) por operação) e `_prefetch_apos` chamando `_abrir_espaco(area)` sem proteger as páginas que ele mesmo acabara de antecipar.
+
 ---
 
 ## 2. Justificativa de refatoração
@@ -109,6 +132,10 @@ um nó interno nasce com menos de ⌈n/2⌉ filhos, **violando a ocupação mín
 | D | Casas decimais adaptativas `casas = max(casas_min, ⌈log10 n⌉)`; limiares com `casas+1`; erro de configuração se a faixa não comportar; teste de regressão n = 50 003 e 224 923. | **Correção da seletividade** nos volumes que o M9 pode recalibrar. | Casas fixas maiores (só adia o problema) |
 | E | `StorageError` → `KeyError` em `_localizar`; piso `_min_filhos` no `cap` do bulk load; `reorganize` limpa `.reorg` sobrado. | **Correção/robustez** da B+; mantém `check_invariants()` verdadeira para qualquer `fill`. | — |
 | F | `src/storage/factory.py` instancia FileManager/BufferManager; `context.py` usa `criar_armazenamento`. | **Arquitetura em 4 camadas** (teste `test_arquitetura.py`). | Relaxar o teste (inaceitável: é critério de avaliação) |
+| G | Heap escolhe o bloco pelo mapa de espaço livre; blocos = 1..`num_blocks` (cabeçalho guarda só `n`); `close` do temporário não faz `flush_all`; `SlottedPage.get` valida só o slot pedido. | **Desempenho e correção:** carga deixa de ser O(n·b) (201 → ≤ 2 requests por insert com 201 blocos); Heap com > ~1000 blocos volta a fechar/reabrir; temporário não grava páginas alheias dentro da medição. | Carga em lote só para o Heap (não resolve inserts unitários da manutenção) |
+| H | Merge do SMJ com o grupo de s nas M−2 páginas de trabalho (MemoryBudget) e fallback BNL por lotes de r; B+ ordenada lida por `find_ordered`; sem `import tests`. | **Custo do livro (15.5.4)** e **memória ≤ M** (§7.1): SMJ medido passa de até 36× para dentro de 20% do estimado. | Manter os temporários por grupo e só corrigir o modelo (esconderia o defeito) |
+| I | Referência única embutida na folha do B+ secundário; cadeia só a partir da 2ª referência. | **Desempenho:** A4/A6 sobre campo quase único deixam de ler 2 blocos por registro. | Página de referências compartilhada entre chaves (mudaria o formato inteiro) |
+| J | Lista livre como pilha no fim; prefetch não expulsa página antecipada não usada; marca de bloco livre via buffer e reuso sem leitura. | **Eficiência e fidelidade ao modelo:** O(1) por free/allocate; varredura com prefetch volta a 6 leituras (eram 9–12); páginas de rascunho = 0 transferências (BNL medido = estimado). | `deque` (equivalente); 1 escrita + 1 leitura por rascunho (custo "fiel" de free list pura, mas contradiz o modelo de M páginas de memória) |
 
 Refatorações **por decisão de projeto**, não por defeito (ver `docs/decisoes/M3.md`): B+ com nó próprio e ocupação por **bytes** (registros variáveis),
 remoção por fusão/redistribuição propagando até a raiz, NOT UNIQUE por `(valor, uniquificador)`, `bulk_load` com piso de ocupação e `reorganize` em streaming por arquivo temporário.
@@ -131,6 +158,12 @@ BufferManager real, os valores foram 1449 → 800; aqui usa-se o `FakeBufferMana
 
 Outros pares com contagem registrada (valores do log da E14): cold start do runner — A1_chave 0 × 1 seeks, BNL 6 × 10 leituras, SMJ 15 × 16, INL 6 × 7 entre a 1ª repetição e as demais **antes** da correção; idênticas **depois**
 (`test_contagens_deterministicas_e_cold_start`); manutenção: `gravacoes = 0` → contagem real após `flush_all()` dentro da medição.
+
+**E15 — bruto × refatorado (30/11, mesmos testes antes/depois):** insert no Heap com 201 blocos: **201 requests / 200 leituras → ≤ 2**
+(`test_item8_insert_no_heap_nao_varre_o_arquivo`); varredura de 6 blocos com prefetch 3 numa área de 3: **9–12 → 6 leituras**
+(`test_item8_prefetch_nao_rele_o_que_ja_leu`); BNL M=6: **38 → 36 transferências = estimado** (`test_bnl_medido_bruto_igual_estimado`);
+SMJ Inscrição ⋈ Aluno: **fora de 20% (até 36× na matriz) → dentro de 20%** (`test_smj_dentro_de_20pct`, agora asserção). Os testes `xfail(strict)`
+que reproduziam cada defeito viraram XPASS com a correção e foram promovidos a testes normais — o próprio histórico do git (`git log -p -- tests/revisao/`) é a evidência.
 
 ### 3.2 Testes de estresse da versão atual (E16, `pytest -m stress`)
 
@@ -157,7 +190,7 @@ com o `RecordCodec`/`SlottedPage` reais — a investigar junto com o teste lento
   o arquivo contém sobra de um comando PowerShell (`@'` … `| Set-Content`). Serve como diário, não como evidência. A evidência **de verdade** é a 3.1; o M11 precisa refazê-la com a métrica de transferências.
 - A correção dos 6 testes de estresse foi reproduzida (seção 3.2), mas **sem comparação com o código bruto** para as junções; estresse com **registros de tamanho máximo** e **hash degenerado integrado ao RecordCodec real** o M11 registra como pendente.
 - Não há comparação bruto × refatorado de **tempo** para os defeitos B, C e D (são de memória/metodologia/calibração, comprovados por teste de regressão, não por cronômetro).
-- **[PENDENTE]** E15 (revisão cruzada adversarial, 8 itens de §7.1 com teste comprobatório) e as seções de M8, M10, M12, M13.
+- E15 concluída (checklist 7.1 com teste por item em `tests/revisao/`). A tabela 3.2 é anterior às correções da E15; o estresse não foi reexecutado depois delas.
 
 ---
 
