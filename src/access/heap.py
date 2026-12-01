@@ -51,6 +51,7 @@ class HeapFile(FileOrganization):
 
         self.fid: Optional[int] = None
         self._blocos: list[int] = []
+        self._blocos_set: set[int] = set()   # pertinência O(1) em read/delete/update
         self._n = 0
         self._espaco_livre: dict[int, int] = {}
         # Blocos com espaço recuperável só por compactação (buracos de delete/update);
@@ -66,13 +67,14 @@ class HeapFile(FileOrganization):
 
         if self.bm.exists(self.nome):
             self.fid = self.bm.open(self.nome)
-            meta = self.bm.header(self.fid).get("meta", {})
-            self._blocos = list(meta.get("blocos", []))
+            # O Heap nunca libera blocos: os seus são 1..num_blocks, na ordem de alocação.
+            # A lista NÃO vai mais para o cabeçalho (estourava o bloco 0 com ~1000 blocos;
+            # RC por P1, E15).
+            self._blocos = list(range(1, self.bm.num_blocks(self.fid) + 1))
         else:
-            self.fid = self.bm.create(
-                self.nome, self.tipo_org, {"blocos": [], "n": 0}
-            )
+            self.fid = self.bm.create(self.nome, self.tipo_org, {"n": 0})
             self._blocos = []
+        self._blocos_set = set(self._blocos)
 
         self._reconstruir_estado()
         self.reset()
@@ -81,11 +83,7 @@ class HeapFile(FileOrganization):
         if self.fid is None:
             return
 
-        self.bm.set_header(
-            self.fid,
-            blocos=list(self._blocos),
-            n=self._n,
-        )
+        self.bm.set_header(self.fid, n=self._n)
         self.bm.close(self.fid)
         self.fid = None
         self._cursor = None
@@ -184,21 +182,17 @@ class HeapFile(FileOrganization):
             bno = fr.bno
             self.page.format(fr.data)
             slot = self.page.insert(fr.data, data)
+            self._espaco_livre[bno] = self.page.free_space(fr.data)
 
-            if slot is not None:
-                fr.mark_dirty()
-
+        # O bloco fica no Heap mesmo vazio (o Heap nunca libera blocos: ver open()).
+        self._blocos.append(bno)
+        self._blocos_set.add(bno)
         if slot is None:
-            self.bm.free_page(self.fid, bno)
             raise RecordError(
                 f"registro de {len(data)} bytes não cabe em uma página vazia"
             )
 
-        self._blocos.append(bno)
         self._n += 1
-
-        with self.bm.page(self.fid, bno, self.area) as fr:
-            self._espaco_livre[bno] = self.page.free_space(fr.data)
 
         return RID(bno, slot)
 
@@ -207,7 +201,7 @@ class HeapFile(FileOrganization):
     def read(self, rid: RID) -> dict:
         self._exigir_aberto()
 
-        if rid.bloco not in self._blocos:
+        if rid.bloco not in self._blocos_set:
             raise KeyError(f"RID inexistente: {rid}")
 
         with self.bm.page(self.fid, rid.bloco, self.area) as fr:
@@ -223,7 +217,7 @@ class HeapFile(FileOrganization):
     def delete(self, rid: RID) -> None:
         self._exigir_aberto()
 
-        if rid.bloco not in self._blocos:
+        if rid.bloco not in self._blocos_set:
             raise KeyError(f"RID inexistente: {rid}")
 
         with self.bm.page(
@@ -245,7 +239,7 @@ class HeapFile(FileOrganization):
     def update(self, rid: RID, rec: Mapping[str, Any]) -> RID:
         self._exigir_aberto()
 
-        if rid.bloco not in self._blocos:
+        if rid.bloco not in self._blocos_set:
             raise KeyError(f"RID inexistente: {rid}")
 
         data = self.codec.encode(rec)
