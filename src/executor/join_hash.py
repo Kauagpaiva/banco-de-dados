@@ -62,8 +62,11 @@ def _fnv1a64(dado: bytes) -> int:
 def _hash_particao(valor: Any, nivel: int, nh: int) -> int:
     """Distribui chaves iguais sempre para a mesma partição. FNV-1a 64 sobre `repr` (determinístico
     entre execuções): o `hash()` do Python é aleatorizado para str (PYTHONHASHSEED), o que fazia as
-    transferências medidas variarem de uma execução para outra (aviso do M12, corrigido na E15)."""
+    transferências medidas variarem de uma execução para outra (aviso do M12, corrigido na E15).
+    Chaves numéricas mantêm `hash()` (determinístico para int/float e espalha bem chaves densas)."""
     chave = chave_hash(valor)
+    if isinstance(chave, (int, float)) and not isinstance(chave, bool):
+        return hash((nivel, chave)) % nh
     return _fnv1a64(repr((nivel, chave)).encode("utf-8")) % nh
 
 
