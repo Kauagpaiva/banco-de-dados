@@ -49,7 +49,7 @@
 - [x] Entrega: relatórios, POST_MORTEM.md, slides (branch `fase3/finalizacao`, aguardando merge)
 
 ## Checklist final de entrega (E20)
-- [x] Repositório completo; `pytest -q` verde (0 `xfail`)
+- [x] Repositório completo; `pytest -q` verde: **927 passed, 0 xfail** (30/11)
 - [x] `README.md` reproduz tudo do zero (gerar base → rodar experimentos → gerar gráficos)
 - [x] `results/completo/*.csv` + `results/completo/plots/` + `results/RESUMO.md` (580/580 pontos validados contra o SQLite)
 - [x] `relatorio/relatorio_tecnico.md` (folha de rosto, arquitetura, decisões, esquema físico, metodologia, resultados, recomendações)
