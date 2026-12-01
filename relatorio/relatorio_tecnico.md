@@ -319,7 +319,9 @@ Medição complementar realizada em 01/12/2026, fora das operações medidas da 
 
 Fonte: [medição complementar dos registros](../results/estatisticas_registros.csv). O roteiro reproduzível usa a mesma função de geração e o mesmo codec do projeto; as médias excluem cabeçalhos, slots, índices, reserva e fragmentação. Não devem ser multiplicadas por br para inferir ocupação física.
 
-**Limitação:** os CSVs da campanha não exportam V(R,A), alturas/fan-outs observados por índice, comprimento efetivo das cadeias de overflow ou os cabeçalhos de todos os arquivos. Esses dados exigem nova carga diagnóstica (não uma nova matriz de consultas). A rotina auxiliar `relatorio/medir_estatisticas.py` separa a reprodução dos registros, catálogo e espaço reservado antes/depois da manutenção, de modo que os resultados não contaminem a medição original.
+A mesma reprodução recuperou V(R,A), seguindo a implementação de `atualizar_catalogo`: exclui `None` e representa listas como tuplas. O arquivo [cardinalidades dos atributos](../results/cardinalidades_atributos.csv) contém todos os campos, com valores distintos não nulos e contagem de nulos. Exemplos relevantes aos experimentos: V(Aluno,DRE)=20.000, V(Aluno,CR)=20.000, V(Aluno,cod_curso)=50, V(Aluno,prof_orientador)=2.000 (2.043 nulos); V(Turma,professor)=2.000; V(Inscrição,DRE)=20.000. A unicidade por CPF também foi reproduzida (20.000 valores distintos em Aluno e em Detalhes).
+
+**Limitação:** os CSVs da campanha não exportam alturas/fan-outs observados por índice, comprimento efetivo das cadeias de overflow ou os cabeçalhos de todos os arquivos. Esses dados exigem nova carga diagnóstica (não uma nova matriz de consultas). A rotina auxiliar `relatorio/medir_estatisticas.py` separa a reprodução dos registros, catálogo e espaço reservado antes/depois da manutenção, de modo que os resultados não contaminem a medição original.
 
 ## 4. Metodologia experimental
 
