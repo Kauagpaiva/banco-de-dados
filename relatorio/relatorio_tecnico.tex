@@ -1,0 +1,911 @@
+% Relatório técnico — Avaliação 2 (CDB 2026.2 / UFRJ)
+% Compilar a partir de relatorio/:  pdflatex relatorio_tecnico.tex  (duas vezes, para o sumário)
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[brazil]{babel}
+\usepackage{lmodern}
+\usepackage[a4paper,margin=2.4cm]{geometry}
+\usepackage{microtype}
+\usepackage{amsmath}
+\usepackage{booktabs,longtable,tabularx,array,multirow}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage[dvipsnames,table]{xcolor}
+\usepackage{enumitem}
+\usepackage{listings}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{tikz}
+\usetikzlibrary{positioning,shapes.geometric,arrows.meta}
+\usepackage[hidelinks]{hyperref}
+
+\DeclareUnicodeCharacter{22C8}{\ensuremath{\bowtie}}
+\DeclareUnicodeCharacter{2212}{\ensuremath{-}}
+\DeclareUnicodeCharacter{2248}{\ensuremath{\approx}}
+\DeclareUnicodeCharacter{2264}{\ensuremath{\le}}
+\DeclareUnicodeCharacter{2265}{\ensuremath{\ge}}
+\DeclareUnicodeCharacter{2192}{\ensuremath{\rightarrow}}
+
+\graphicspath{{../results/completo/plots/}}
+\definecolor{azul}{HTML}{1F3A5F}
+\definecolor{cinza}{HTML}{F2F4F7}
+\titleformat{\section}{\Large\bfseries\color{azul}}{\thesection.}{0.6em}{}
+\titleformat{\subsection}{\large\bfseries\color{azul}}{\thesubsection.}{0.5em}{}
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\small UFRJ · Construção de Banco de Dados · Avaliação 2}
+\rhead{\small Relatório técnico}
+\cfoot{\small\thepage}
+\setlength{\headheight}{14pt}
+\renewcommand{\arraystretch}{1.18}
+\setlist{itemsep=2pt,topsep=4pt}
+\lstset{basicstyle=\ttfamily\small,backgroundcolor=\color{cinza},frame=none,columns=fullflexible,xleftmargin=6pt}
+
+\newcommand{\arq}[1]{\texttt{\small #1}}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcolumntype{R}{>{\raggedleft\arraybackslash}X}
+\newcommand{\fonte}[1]{\par\smallskip\noindent{\small\textit{Fonte:} #1}\par}
+
+\begin{document}
+
+% ============================================================== folha de rosto
+\begin{titlepage}
+\centering
+{\large\bfseries UNIVERSIDADE FEDERAL DO RIO DE JANEIRO\par}
+\vspace{0.3cm}
+{Construção de Banco de Dados — 2026.2\par}
+{Professor: Milton R. Ramirez\par}
+\vspace{3cm}
+{\LARGE\bfseries Avaliação 2 — Indexação e\\[0.2em] Processamento de Consultas\par}
+\vspace{0.8cm}
+{\Large\color{azul} Relatório técnico\par}
+\vspace{2.5cm}
+\begin{tabular}{lr}
+\toprule
+\textbf{Integrante} & \textbf{DRE}\\
+\midrule
+Kauã Gomes de Paiva da Costa & 122070496\\
+Emanuel Cardoso & 122033151\\
+Davi Richards Nascimento & 119022078\\
+Rodrigo Melo Dias & 119048189\\
+Ramon Silva Ramirez & 111205591\\
+Matheus de Sousa Oliveira & 123536584\\
+\bottomrule
+\end{tabular}
+\vfill
+{Rio de Janeiro — 2026\par}
+\end{titlepage}
+
+\tableofcontents
+\vspace{1em}
+\noindent\fcolorbox{azul}{cinza}{\parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule}{\small
+\textbf{Versão final — 01/12/2026.} Campanha completa de 30/11/2026, após a revisão cruzada (E15): 121 configurações,
+580 observações, todas com \arq{ok\_sqlite=True}. Repositório: \url{https://github.com/Kauagpaiva/banco-de-dados}
+(campanha no commit \arq{821182f}; diagnóstico físico complementar da seção~\ref{sec:fisico} no commit \arq{1b1d2a8}).
+Todos os números deste relatório vêm de \arq{results/completo/*.csv} e de \arq{results/diagnostico\_m13/}.}}
+\newpage
+
+% ============================================================== introdução
+\section*{Introdução}
+\addcontentsline{toc}{section}{Introdução}
+
+O objetivo deste trabalho é construir uma bancada de testes capaz de comparar configurações físicas de um sistema de banco
+de dados relacional em função de uma carga de trabalho e das características da base. O indicador central é o número de
+\textbf{blocos transferidos} entre a memória secundária e o buffer pool, acompanhado do número de seeks e dos contadores do
+buffer. A comparação considera a organização primária dos arquivos, os índices auxiliares, as políticas de substituição e os
+algoritmos empregados nas operações de seleção e junção.
+
+O problema não se reduz à escolha isolada de uma estrutura de dados: um índice que reduz o custo de uma seleção pontual pode
+aumentar a ocupação em disco e o custo de manutenção; uma organização ordenada pode favorecer uma junção por intercalação, mas
+oferecer benefícios distintos conforme a distribuição das chaves e a memória disponível. A bancada isola esses efeitos e
+confronta as medidas com os modelos de custo de Silberschatz, Korth e Sudarshan~\cite{sks}.
+
+O escopo segue o enunciado da Avaliação~2~\cite{enunciado}. A implementação é educacional: não é um SGBD transacional completo
+e não possui analisador SQL nem otimizador automático; as primitivas são invocadas explicitamente com o método de acesso avaliado.
+
+% ============================================================== 1
+\section{Arquitetura do sistema}
+
+\subsection{Organização em camadas}
+
+A bancada adota as quatro camadas propostas pelo enunciado. As dependências vão da camada superior para a imediatamente
+inferior (mais tipos e configuração comuns em \arq{src/common}). Todo acesso físico aos arquivos passa pelo gerente de buffer,
+o que impede que uma estrutura contorne a contagem de I/O.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  camada/.style={draw=azul, rounded corners=6pt, fill=cinza, align=center, minimum width=9.6cm, minimum height=1.05cm, font=\small},
+  disco/.style={draw=azul, cylinder, shape border rotate=90, aspect=0.18, fill=cinza, align=center, minimum width=3.4cm, minimum height=1.0cm, font=\small},
+  seta/.style={-{Stealth[length=2.4mm]}, thick, color=azul}, rot/.style={font=\scriptsize, fill=white, inner sep=1.5pt}]
+\node[camada] (c1) {\textbf{Camada 1 — Bancada de teste} (\arq{src/bench})\\ gerador · loader · runner · modelo de custo · gráficos};
+\node[camada, below=0.9cm of c1] (c2) {\textbf{Camada 2 — Monitor de execução} (\arq{src/executor})\\ seleção A1–A6 / hash · sort externo · BNL · INL · SMJ · hash join};
+\node[camada, below=0.9cm of c2] (c3) {\textbf{Camada 3 — Gerente de armazenamento} (\arq{src/access})\\ registro · slotted page · Heap · B+ · Hash · índices · catálogo · temporários};
+\node[camada, below=0.9cm of c3] (c4) {\textbf{Camada 4 — Arquivos e buffer} (\arq{src/storage})\\ BufferManager · políticas de substituição · FileManager · IOStats};
+\node[disco, below=0.8cm of c4] (d) {Arquivos em blocos\\ no SO};
+\node[disco, right=0.9cm of c1, minimum width=2.6cm] (sq) {SQLite de\\ referência};
+\draw[seta] (c1) -- node[rot]{fachada / contratos} (c2);
+\draw[seta] (c2) -- node[rot]{organizações / contexto} (c3);
+\draw[seta] (c3) -- node[rot]{pin / unpin de páginas} (c4);
+\draw[seta] (c4) -- node[rot]{read\_block / write\_block} (d);
+\draw[seta, dashed] (c1) -- (sq);
+\end{tikzpicture}
+\caption{Arquitetura lógica. A referência SQLite valida os resultados, mas não faz parte do caminho físico medido.}
+\end{figure}
+
+\begin{table}[H]\centering\small
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{3.0cm}>{\raggedright\arraybackslash}p{5.8cm}L}
+\toprule
+\textbf{Camada} & \textbf{Componentes} & \textbf{Responsabilidade}\\
+\midrule
+Bancada de teste & \arq{datagen.py}, \arq{loader.py}, \arq{runner.py}, \arq{cost\_model.py}, \arq{sqlite\_ref.py}, \arq{plots.py} & Geração reprodutível, montagem das configurações, execução, validação e registro dos indicadores.\\
+Monitor de execução & \arq{selection.py}, \arq{sort.py}, \arq{join\_bnl.py}, \arq{join\_inl.py}, \arq{join\_smj.py}, \arq{join\_hash.py}, \arq{memory.py}, \arq{scan.py} & Primitivas relacionais, orçamento de memória (M páginas) e delimitação da medição.\\
+Gerente de armazenamento & \arq{record.py}, \arq{page.py}, \arq{catalog.py}, \arq{heap.py}, \arq{bplus.py}, \arq{hashfile.py}, \arq{hash\_index.py}, \arq{secondary\_bplus.py}, \arq{access\_methods.py}, \arq{tempfile.py}, \arq{context.py} & Codificação de registros, organizações físicas, índices, estatísticas e temporários.\\
+Arquivos e buffer & \arq{file\_manager.py}, \arq{buffer\_manager.py}, \arq{replacement.py}, \arq{stats.py} & Alocação, leitura e escrita de blocos, pin/unpin, substituição e contabilidade de I/O.\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+A interface \arq{src/executor/fachada.py} expõe à bancada as fábricas e os tipos necessários sem importar as implementações de
+armazenamento. Os contratos (\arq{src/*/contracts.py}) padronizam as operações e permitiram que seis pessoas trabalhassem em
+paralelo contra implementações substitutas (\emph{fakes}). O teste \arq{tests/test\_arquitetura.py} inspeciona as importações e
+garante a regra das camadas; a revisão cruzada (E15) acrescentou testes que verificam, por análise do código, que só o
+\arq{BufferManager} lê e grava blocos e que nenhum módulo de produção importa \arq{tests/}.
+
+\subsection{Fluxo de uma execução}
+\begin{enumerate}
+\item A configuração-base é combinada com os parâmetros do perfil e do experimento, produzindo um objeto de configuração imutável.
+\item O gerador produz os registros da base universitária; o loader monta a organização e os índices e atualiza o catálogo. Para B+, a carga usa ordenação externa e \emph{bulk loading}.
+\item O orquestrador seleciona a primitiva e o caminho de acesso, define a política do buffer e delimita a operação medida.
+\item O executor consome as relações pelas suas interfaces e pede páginas ao gerente de armazenamento; o buffer obtém os blocos do gerente de arquivos.
+\item A bancada consome a saída, coleta as métricas, calcula o custo do modelo com os parâmetros reais, compara o resultado com o SQLite e grava a observação no CSV.
+\end{enumerate}
+A geração, a construção dos índices e a consulta de referência ficam fora da medição. O experimento de manutenção mede
+explicitamente remoção e reinserção. O modelo de custo é analítico: não escolhe o plano nem executa I/O.
+
+% ============================================================== 2
+\section{Decisões de projeto e justificativas}
+
+Nesta seção, os valores numéricos são \textbf{parâmetros declarados ou propriedades do formato}, não resultados de desempenho.
+Cada decisão vem acompanhada da alternativa preterida, como pede o enunciado (§7.2.2.a). Os registros completos estão em
+\arq{docs/decisoes/}.
+
+\subsection{Gerência de arquivos e modelo de disco}
+\begin{longtable}{p{3.6cm}p{6.4cm}p{5.0cm}}
+\toprule
+\textbf{Escolha} & \textbf{Justificativa} & \textbf{Alternativa preterida}\\
+\midrule\endhead
+Bloco de 4\,096 bytes como padrão; 2\,048 e 8\,192 no ensaio de tamanho de bloco & Unidade fixa para contar transferências e avaliar o efeito do tamanho da página sobre blocagem e fan-out. & Um único tamanho, sem avaliação comparativa.\\
+Alocação por extents de 8 blocos & Reserva blocos em grupos contíguos e permite crescimento incremental sem conhecer o tamanho final. & Alocação totalmente contígua ou puramente encadeada.\\
+Um arquivo do SO por estrutura & Isola ocupação e contadores e simplifica a identidade dos blocos. & Arquivo global com diretório de estruturas.\\
+Bloco 0 = cabeçalho & Tipo da organização, versão, blocos alocados, próximo bloco, cabeça da lista livre e metadados em JSON. & Metadados no catálogo, consultado a cada alocação.\\
+Lista livre encadeada em disco & O cabeçalho guarda a cabeça; cada bloco livre aponta para o seguinte. Liberar uma página residente grava a marca de bloco livre pelo buffer (só vai ao disco se o quadro for expulso antes do reuso) e o reuso não relê o bloco: o próximo da cadeia vem do espelho em memória, validado contra o disco na abertura. Assim, as páginas de rascunho da memória de trabalho não custam transferências, como supõe o modelo do livro. & Bitmap no cabeçalho (limitado ao espaço do bloco 0); ou 1 escrita + 1 leitura por página de rascunho (versão anterior à E15).\\
+Cabeçalho \emph{write-back} & Evita voltar ao bloco 0 a cada alocação; o cabeçalho é gravado no fechamento ou na sincronização. & Write-through a cada alteração.\\
+Braço global simulado & Um acesso a $(fid, b)$ é sequencial se o último acesso físico foi $(fid, b-1)$; caso contrário conta 1 seek. & Um braço por arquivo, que esconderia a alternância entre estruturas.\\
+\bottomrule
+\end{longtable}
+O arquivo cresce por reserva de extents (\arq{truncate}), que não é contada como transferência; a criação inicial do cabeçalho
+também é preparação. Os contadores representam, portanto, o modelo de disco da bancada, e não as operações do dispositivo físico.
+
+\subsection{Buffer pool}
+\begin{longtable}{p{3.6cm}p{6.4cm}p{5.0cm}}
+\toprule
+\textbf{Escolha} & \textbf{Justificativa} & \textbf{Alternativa preterida}\\
+\midrule\endhead
+256 páginas na base, uma página por bloco & Capacidade padronizada para comparar organizações. & Buffer proporcional a cada base.\\
+Áreas fixas: catálogo 8, índice 64, dados 120, trabalho 64 & Isola a competição entre dados, metadados e memória de trabalho; uma varredura de dados não expulsa páginas de índice. Os experimentos redistribuem as áreas por \emph{override}. & Pool único, sujeito a interferência entre tipos de acesso.\\
+LRU padrão; MRU, FIFO e Clock comparados & Permite investigar reutilização recente e varreduras repetidas (SKS §13.5.2). & Uma política fixa.\\
+Contador de pins; vítima só entre quadros não pinados & Protege páginas em uso, inclusive com pins aninhados; sem vítima disponível, erro explícito. & Pin booleano.\\
+Dirty bit, write-back e \emph{forced output} & Evita gravar páginas inalteradas e atribui a escrita à operação responsável. & Gravar a cada unpin.\\
+Toss-immediate opcional; prefetch desligado & Explora padrões de acesso sem alterar a configuração de referência. & Descartar ou antecipar leituras indiscriminadamente.\\
+\bottomrule
+\end{longtable}
+O orçamento de memória dos operadores é expresso em páginas (\arq{MemoryBudget}): junções e ordenação não podem manter em
+estruturas Python mais do que cabe em M páginas da área de trabalho.
+
+\subsection{Registro, blocagem e páginas}
+O registro tem bitmap de nulos, parte fixa e área variável. Inteiros e datas ocupam 4 bytes, \emph{floats} 8 bytes e
+\arq{char(n)} $n$ bytes; para \arq{varchar} e listas, a parte fixa guarda um descritor (offset, tamanho) de 4+4 bytes, e a lista
+registra a quantidade de itens e o tamanho de cada um. A blocagem é \textbf{não estendida}: um registro não atravessa blocos.
+Na \emph{slotted page}, um cabeçalho de 8 bytes guarda nº de slots, início dos dados, tamanho reservado e assinatura; cada
+slot (4 bytes) aponta para offset e tamanho. O diretório cresce do início e os registros do fim da página. Offsets e tamanhos
+são sempre validados contra os limites do bloco.
+
+\begin{table}[H]\centering\small
+\begin{tabularx}{\linewidth}{p{4.2cm}LL}
+\toprule
+\textbf{Escolha} & \textbf{Justificativa} & \textbf{Alternativa preterida}\\
+\midrule
+Formato binário com bitmap e descritores & Suporta atributos opcionais, multivalorados e variáveis com localização direta. & Delimitadores textuais e varredura do registro.\\
+Não estendido (\emph{unspanned}) & Simplifica a leitura e a contagem por bloco. & Estendido: melhor ocupação, mas leitura fragmentada.\\
+Slotted page, RID = (bloco, slot) & Remoção libera o slot sem renumerar; a compactação não invalida RIDs. & Referência por offset fixo.\\
+Codec separado da página & A representação do registro independe da organização. & Formato duplicado por organização.\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Organizações primárias}
+
+\paragraph{Heap.} Sem ordem de chave. O Heap nunca libera blocos, de modo que os seus blocos são $1..b_r$ e o cabeçalho guarda
+apenas o número de registros. Um mapa de espaço livre em memória (reconstruído na abertura) indica os blocos candidatos; a
+inserção só pina esses candidatos e aloca uma página nova quando nenhum comporta o registro. A compactação é acionada quando a
+fração recuperável passa de 25\%. Na revisão cruzada constatou-se que a primeira versão pinava \textbf{todos} os blocos a cada
+inserção (201 requisições numa inserção com 201 blocos) e gravava a lista inteira de blocos no bloco 0 (estourava com cerca de
+1\,000 blocos de 4\,KB); as duas falhas foram corrigidas antes da campanha final.
+
+\paragraph{Árvore B+ primária.} Registros nas folhas, separadores e ponteiros nos nós internos, folhas encadeadas para varredura
+por faixa; cada nó ocupa um bloco. O fan-out decorre do bloco e da largura $k_s$ da chave:
+\[
+n = 1 + \left\lfloor \frac{B-12}{k_s+4} \right\rfloor .
+\]
+Para chaves não únicas a ordenação usa o par (valor, uniquificador). Como os registros têm tamanho variável, a ocupação mínima
+das folhas é definida em \textbf{bytes}; a divisão escolhe o ponto mais balanceado, a remoção redistribui ou funde nós e propaga
+até a raiz, e \arq{check\_invariants()} confere ordem, ocupação mínima, profundidade uniforme e encadeamento. O \emph{bulk
+loading} constrói a árvore a partir das folhas. Os campos de organização foram escolhidos pelas consultas: DRE para busca
+pontual, CR para faixa e as chaves estrangeiras para junções mestre-detalhe.
+
+\paragraph{Hash externo estático.} Buckets primários contíguos, um bloco cada; colisões além da capacidade vão para blocos de
+overflow encadeados, cujo ponteiro fica na área reservada da página. Com $n_r$ registros, fator de blocagem estimado $f_r$ e
+fator de carga alvo $f = 0{,}8$:
+\[
+n_B = \left\lceil \frac{n_r}{f_r \, f} \right\rceil .
+\]
+A função-base é FNV-1a de 64 bits, determinística entre processos; as funções ``soma'' e ``degenerada'' existem para estudar a
+dispersão e o pior caso. Busca \textbf{e} remoção percorrem toda a cadeia de overflow, e um bloco de overflow que fica vazio sai
+da cadeia.
+
+\begin{table}[H]\centering\small
+\begin{tabularx}{\linewidth}{p{2cm}p{5.4cm}L}
+\toprule
+\textbf{Organização} & \textbf{Alternativa descartada} & \textbf{Razão}\\
+\midrule
+Heap & Ordenação global dos registros & Eliminaria o caso-base sem ordem e exigiria manutenção da ordem.\\
+B+ & Ordem fixa; inserção unitária na carga & O fan-out deve refletir a capacidade física; o bulk load aproveita a entrada ordenada.\\
+B+ & Remoção sem rebalanceamento & Violaria as invariantes de ocupação e altura.\\
+Hash & Hash extensível ou linear & O enunciado delimita hashing externo estático.\\
+Hash & Manter overflow vazio indefinidamente & Aumenta as cadeias sem necessidade.\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Índices secundários e métodos de acesso}
+O \emph{registry} monta exatamente as nove combinações da tabela 4.2 do enunciado:
+
+\begin{table}[H]\centering\small
+\begin{tabular}{lll}
+\toprule
+\textbf{Organização primária} & \textbf{Caminho auxiliar} & \textbf{Configuração}\\
+\midrule
+Heap & sem índice & —\\
+Heap & Hash secundário UNIQUE & CPF\\
+Heap & B+ secundária NOT UNIQUE & \arq{cod\_curso}\\
+B+ & primária UNIQUE / NOT UNIQUE & DRE / \arq{cod\_curso}\\
+B+ & B+ secundária \emph{clustering} NOT UNIQUE & DRE primário; \arq{cod\_curso} secundário\\
+Hash & primário UNIQUE / NOT UNIQUE & DRE / \arq{cod\_curso}\\
+Hash & B+ secundária \emph{clustering} NOT UNIQUE & DRE primário; \arq{cod\_curso} secundário\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+O índice Hash secundário guarda (chave, RID). O índice B+ secundário não repete chaves nas folhas: cada valor tem uma entrada
+que aponta para uma cadeia de páginas de referências. Quando a chave tem \textbf{uma única} referência física, o RID fica
+embutido na própria entrada da folha e a cadeia só é criada na segunda referência (correção da E15: sem isso, um campo quase
+único como CR gastava uma página de referências por registro, e A4/A6 liam o dobro de blocos). Sobre B+ primária, cujos RIDs
+mudam em divisões (SKS §14.4.2), o índice secundário guarda uma referência lógica (valor de organização + chave primária),
+ao custo de uma nova descida na árvore primária. O \emph{clustering} adotado é operacional: as listas de RIDs ficam ordenadas
+por endereço físico, o que não equivale a reorganizar a tabela pelo campo secundário.
+
+\subsection{Executor e modelo de custo}
+\begin{longtable}{p{3.4cm}p{6.6cm}p{5.0cm}}
+\toprule
+\textbf{Decisão} & \textbf{Justificativa} & \textbf{Alternativa preterida}\\
+\midrule\endhead
+Caminho de seleção explícito (A1–A6, hash) & Isola o efeito do método de acesso; combinações inválidas são rejeitadas. & Otimizador automático ou \emph{fallback} silencioso para varredura.\\
+Ordenação externa por runs e intercalação & Respeita M páginas; runs em arquivos temporários. & Ordenar uma lista inteira em memória.\\
+BNL com M−2 blocos da externa & Amortiza a releitura da interna; comparável ao livro. & Nested-loop tupla a tupla.\\
+INL com sondagem da interna & Reaproveita os caminhos de igualdade da seleção; só roda se há método de acesso no campo. & Varredura da interna disfarçada de INL.\\
+Sort-merge join & Usa a ordem de uma B+ primária sobre a chave e ordena as demais entradas. O grupo de s com a mesma chave fica nas M−2 páginas de trabalho; só se não couber vai para um temporário, com BNL por lotes de r. & Versão anterior à E15: 2 temporários por grupo e releitura do grupo de s por tupla de r (até 36× o estimado).\\
+Partition-hash join & Particiona as entradas e reparticiona quando uma partição não cabe; partição determinística (FNV-1a para chaves não numéricas). & Tabela hash inteira em RAM; \arq{hash()} nativo, aleatorizado para \emph{strings}.\\
+Custo em transferências e seeks & Independe de taxas de disco não calibradas. & Só tempo de relógio.\\
+\bottomrule
+\end{longtable}
+O modelo (\arq{cost\_model.py}) contém as simplificações do livro: a B+ primária economiza a leitura do bloco de dados, o Hash usa
+a cadeia média de overflow e os termos de blocos parciais do hash join são explícitos. O M6 registra também uma errata
+aritmética no exemplo de seeks do SMJ do livro.
+
+% ============================================================== 3
+\section{Base de dados e esquema físico}
+
+\subsection{Esquema relacional}
+A base representa um ambiente universitário com relações mestre-detalhe, atributos de diferentes cardinalidades, opcionais e
+multivalorados. Abaixo, i = int, f = float, d = date, c($n$) = char($n$), v($n$) = varchar($n$), L($n$,$k$) = lista de até $k$
+itens varchar($n$); ``?'' indica atributo anulável.
+
+\begin{table}[H]\centering\small
+\begin{tabularx}{\linewidth}{p{3.4cm}Lp{2.6cm}}
+\toprule
+\textbf{Relação} & \textbf{Atributos e tipos} & \textbf{Chave primária}\\
+\midrule
+Curso & codigo i; nome v(60); escola v(40); carga\_horaria i; prof\_coordenador v(40); email v(40); endereco\_secretaria v(100); telefones L(15,3) & codigo\\
+Disciplina & codigo i; cod\_curso i; nome v(60); ementa v(200); carga\_horaria i; pre\_requisitos L(10,4) & codigo\\
+Turma & numero i; cod\_disciplina i; semestre i; ano i; horario v(20); sala v(10); professor v(40) & numero\\
+Aluno & CPF c(11); DRE i; nome v(60); data\_nasc d; sexo c(1); endereco v(100); emails L(40,3); cod\_curso i; CR f; prof\_orientador v(40)? & DRE\\
+Detalhes\_do\_Aluno & CPF c(11); nome\_mae v(60); nome\_pai v(60)?; telefone v(15); naturalidade v(40); renda\_familiar f; observacoes v(200)? & CPF\\
+Inscricao\_Aluno\_Turma & DRE i; numero\_turma i; frequencia f; media\_final f? & (DRE, numero\_turma)\\
+\bottomrule
+\end{tabularx}
+\end{table}
+Chaves estrangeiras: Aluno.cod\_curso → Curso.codigo, Disciplina.cod\_curso → Curso.codigo, Turma.cod\_disciplina →
+Disciplina.codigo, Inscricao.DRE → Aluno.DRE, Inscricao.numero\_turma → Turma.numero e Detalhes\_do\_Aluno.CPF → Aluno.CPF.
+O CPF de Aluno é chave candidata UNIQUE. Os códigos são inteiros (comparação e codificação compactas); CPF é texto de tamanho
+fixo para preservar zeros à esquerda; as listas ficam no próprio registro para exercitar o formato multivalorado.
+
+\subsection{Geração e volumes}
+A geração é determinística por semente (42) e por relação. Permutações afins produzem as ordens de emissão e as chaves sem
+materializar a população; as chaves estrangeiras são sorteadas em domínios conhecidos e os pares de inscrição não se repetem.
+Uma consequência importante para a seção~\ref{sec:selecao}: o Heap de Aluno \textbf{não} fica em ordem de DRE — DREs
+consecutivos caem em posições com passo fixo de 2\,501 registros. Para CR, o gerador usa postos de uma normal truncada; os limiares
+$x_1$ e $x_{50}$ fazem $CR > x_1$ e $CR < x_{50}$ selecionarem 1\% e 50\% da relação. A distribuição de professores controla a
+multiplicidade da equijunção NOT UNIQUE.
+
+\begin{table}[H]\centering\small
+\begin{tabular}{lrrr}
+\toprule
+\textbf{Relação} & \textbf{teste} & \textbf{médio} & \textbf{completo}\\
+\midrule
+Curso & 10 & 30 & 50\\
+Disciplina & 100 & 500 & 2.000\\
+Turma & 300 & 2.000 & 8.000\\
+Aluno & 1.000 & 5.000 & 20.000\\
+Detalhes\_do\_Aluno & 1.000 & 5.000 & 20.000\\
+Inscricao\_Aluno\_Turma & 5.000 & 25.000 & 100.000\\
+\bottomrule
+\end{tabular}
+\caption{Cardinalidades configuradas por perfil (\arq{config/base.yaml}). A campanha usa o perfil completo.}
+\end{table}
+
+\subsection{Tamanho dos registros e blocagem}\label{sec:registros}
+Com $B$ o tamanho do bloco, $H$ o cabeçalho da página, $R$ a reserva, $S$ o slot e $l$ o tamanho do registro codificado, o limite
+de blocagem para registros uniformes é
+\[
+f_r = \left\lfloor \frac{B-H-R}{l+S} \right\rfloor ,
+\]
+com $H = 8$ e $S = 4$ bytes; $R = 0$ no Heap e $R = 8$ (ponteiro de overflow) no Hash. A B+ tem layout próprio.
+
+\begin{table}[H]\centering\small
+\begin{tabular}{lrrrrrr}
+\toprule
+& \multicolumn{2}{c}{\textbf{Limites do codec}} & \multicolumn{3}{c}{\textbf{Registros gerados (perfil completo)}} & \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-6}
+\textbf{Relação} & \textbf{parte fixa} & \textbf{máximo} & \textbf{mín.} & \textbf{máx.} & \textbf{média} & \textbf{$f_r$ máx.}\\
+\midrule
+Curso & 57 & 398 & 187 & 234 & 209,0 & 10\\
+Disciplina & 37 & 357 & 130 & 180 & 154,5 & 11\\
+Turma & 41 & 111 & 80 & 89 & 85,0 & 35\\
+Aluno & 66 & 402 & 135 & 263 & 202,1 & 10\\
+Detalhes\_do\_Aluno & 60 & 435 & 94 & 177 & 138,1 & 9\\
+Inscricao\_Aluno\_Turma & 25 & 25 & 25 & 25 & 25,0 & 140\\
+\bottomrule
+\end{tabular}
+\caption{Tamanhos em bytes (sem slot nem cabeçalho de página). ``$f_r$ máx.'' é o limite conservador com registros do tamanho
+máximo, $B = 4\,096$. Médias obtidas codificando todos os registros gerados (\arq{results/estatisticas\_registros.csv}).}
+\end{table}
+
+\begin{table}[H]\centering\small
+\begin{tabular}{lrrrrrr}
+\toprule
+\textbf{Relação / organização} & \textbf{$n_r$} & \textbf{dados} & \textbf{overflow} & \textbf{nós internos} & \textbf{$b_r$} & \textbf{$n_r$/bloco}\\
+\midrule
+Curso / Heap & 50 & 3 & 0 & 0 & 3 & 16,7\\
+Disciplina / Heap & 2.000 & 79 & 0 & 0 & 79 & 25,3\\
+Turma / B+ (numero) & 8.000 & 221 & 0 & 1 & 222 & 36,2\\
+Aluno / Heap & 20.000 & 1.022 & 0 & 0 & 1.022 & 19,6\\
+Aluno / B+ (DRE) & 20.000 & 1.302 & 0 & 6 & 1.308 & 15,4\\
+Aluno / B+ (CR) & 20.000 & 1.354 & 0 & 10 & 1.364 & 14,8\\
+Aluno / Hash (DRE) & 20.000 & 2.500 & 0 & 0 & 2.500 & 8,0\\
+Detalhes / Heap & 20.000 & 702 & 0 & 0 & 702 & 28,5\\
+Inscrição / Heap & 100.000 & 715 & 0 & 0 & 715 & 139,9\\
+Inscrição / B+ (DRE) & 100.000 & 1.137 & 0 & 8 & 1.145 & 88,0\\
+Inscrição / Hash (DRE) & 100.000 & 767 & 258 & 0 & 1.025 & 97,6\\
+\bottomrule
+\end{tabular}
+\caption{Ocupação após a carga ($B = 4\,096$). $b_r$ inclui nós internos; $n_r$/bloco = $n_r$/(dados + overflow).
+Fonte: \arq{results/completo/*\_ocupacao.csv}.}
+\end{table}
+O Hash de Aluno usa 2\,500 buckets para 20\,000 registros (8 por bucket, contra $\approx$19,6 por bloco no Heap): é o preço do
+fator de carga 0,8 com estimativa conservadora pelo tamanho máximo do registro. Índices auxiliares de Aluno: Hash(DRE) 142 blocos,
+B+(DRE) 96 e B+(CR) 129. Já a B+ secundária NOT UNIQUE sobre Inscrição.DRE ocupa \textbf{20\,080 blocos}: são 20\,000 chaves
+com cerca de 5 referências cada, e cada chave com mais de uma referência ganha uma página própria (limitação discutida na
+seção~\ref{sec:conclusao}).
+
+\subsection{Diagnóstico físico complementar}\label{sec:fisico}
+Em 01/12/2026, fora da campanha, as 41 cargas dos oito experimentos (mais 10 do perfil \emph{smoke}) foram refeitas com o mesmo
+código para registrar o que os CSVs da campanha não guardam: cabeçalhos por arquivo, espaço reservado e parâmetros dos índices
+(GitHub Actions, execução 46707095783; dados em \arq{results/diagnostico\_m13/}). As médias dos registros e as cardinalidades
+$V(R,A)$ coincidem com a reprodução da tabela anterior em todas as cargas; exemplos: $V(\text{Aluno},\text{DRE}) = 20.000$,
+$V(\text{Aluno},\text{cod\_curso}) = 50$, $V(\text{Aluno},\text{prof\_orientador}) = 2.000$ (2.043 nulos),
+$V(\text{Turma},\text{professor}) = 2.000$, $V(\text{Inscrição},\text{DRE}) = 20.000$.
+
+\begin{table}[H]\centering\small
+\begin{tabular}{llrrrrr}
+\toprule
+\textbf{Relação / campo} & \textbf{tipo} & \textbf{P/S} & \textbf{altura} & \textbf{fan-out} & \textbf{blocos} & \textbf{overflow méd./máx.}\\
+\midrule
+Aluno / DRE & B+ & P & 3 & 341 & 1.308 & —\\
+Aluno / CR & B+ & P & 3 & 205 & 1.364 & —\\
+Aluno / DRE & B+ & S & 2 & 341 & 96 & —\\
+Aluno / CR & B+ & S & 2 & 341 & 129 & —\\
+Aluno / DRE & Hash & P & 1 & — & 2.500 (2.500 buckets) & 0,000 / 0\\
+Aluno / DRE & Hash & S & 1 & — & 142 (93 buckets) & 0,527 / 1\\
+Aluno / CPF & Hash & S & 1 & — & 150 (111 buckets) & 0,351 / 1\\
+Aluno / prof\_orientador & B+ & S & 2 & 89 & 2.032 & —\\
+Turma / professor & B+ & S & 2 & 89 & 2.033 & —\\
+Inscrição / DRE & B+ & P & 3 & 205 & 1.145 & —\\
+Inscrição / DRE & B+ & S & 2 & 341 & 20.080 & —\\
+Inscrição / DRE & Hash & P & 1 & — & 1.025 (767 buckets) & 0,336 / 1\\
+\bottomrule
+\end{tabular}
+\caption{Parâmetros observados dos índices (P = primário, S = secundário). No Hash, ``altura 1'' é convenção; overflow =
+blocos de overflow por bucket. Fonte: \arq{results/diagnostico\_m13/indices.csv}.}
+\end{table}
+
+\begin{table}[H]\centering\small
+\begin{tabular}{lrrr}
+\toprule
+\textbf{Relação / método} & \textbf{ativos antes/depois} & \textbf{reservados antes/depois} & \textbf{total (+catálogo e temp.)}\\
+\midrule
+Aluno / Heap & 1.022 / 1.022 & 1.025 / 1.025 & 1.034 / 1.034\\
+Aluno / B+ (DRE) & 1.308 / 1.308 & 1.313 / 1.313 & 1.387 / 1.387\\
+Aluno / Hash (DRE) & 2.500 / 2.500 & 2.505 / 2.505 & 2.514 / 2.514\\
+Aluno / Heap + Hash(CPF) + B+(CR) & 1.301 / 1.322 & 1.316 / 1.340 & 1.325 / 1.349\\
+Inscrição / B+ (DRE) & 1.145 / 1.145 & 1.153 / 1.153 & 1.227 / 1.227\\
+Inscrição / Hash (DRE) & 1.025 / 1.109 & 1.033 / 1.113 & 1.042 / 1.122\\
+\bottomrule
+\end{tabular}
+\caption{Ocupação em blocos antes e depois da manutenção (remove 5\% e reinsere). ``Reservados'' inclui cabeçalhos, páginas livres
+e extents ainda não usados. Fonte: \arq{results/diagnostico\_m13/arquivos.csv}.}
+\end{table}
+Ocupação ativa e espaço reservado não são intercambiáveis: com dois índices secundários a reserva de Aluno cresce 24 blocos
+enquanto a ocupação ativa cresce 21; no Hash de Inscrição a reserva cresce 80 blocos e a ocupação ativa 84, porque parte da
+capacidade já estava no extent anterior. O Hash de Inscrição passa de 258 para 342 blocos de overflow, efeito das reinserções
+em buckets já cheios. A tabela completa (51 cargas) está em \arq{arquivos.csv}.
+
+% ============================================================== 4
+\section{Metodologia experimental}
+
+\subsection{Matriz de experimentos}
+A unidade experimental é uma combinação de relação, organização, índice, caminho de acesso, algoritmo, memória (M) e política
+do buffer. O runner expande as combinações descritas em YAML (\arq{config/experimentos/}).
+
+\begin{table}[H]\centering\small
+\begin{tabularx}{\linewidth}{p{3.2cm}Lp{3.4cm}}
+\toprule
+\textbf{Experimento} & \textbf{Questão investigada} & \textbf{Arquivo}\\
+\midrule
+Seleção pontual & Varredura, B+ primária, Hash primário, Hash secundário e B+ secundária sobre DRE. & \arq{sel\_igualdade.yaml}\\
+Seleção por faixa & Heap, B+ primária e B+ secundária com 1\% e 50\% em CR e em DRE. & \arq{sel\_faixa.yaml}\\
+Junção mestre-detalhe & BNL, SMJ, hash join e INL nos casos a–e, para menor⋈menor, menor⋈maior e maior⋈maior. & \arq{join\_natural.yaml}\\
+Equijunção UNIQUE & Aluno ⋈ Detalhes pelo CPF (fora do campo de organização). & \arq{join\_unique.yaml}\\
+Equijunção NOT UNIQUE & Turma ⋈ Aluno por professor = prof\_orientador. & \arq{join\_nonunique.yaml}\\
+Políticas de buffer & LRU, MRU, FIFO e Clock em BNL, INL e faixa A6. & \arq{politicas\_buffer.yaml}\\
+Manutenção & Remover 5\% e reinserir os mesmos registros, por organização. & \arq{manutencao.yaml}\\
+Tamanho do bloco & $B$ = 2, 4 e 8\,KB com M fixo em páginas. & \arq{block\_size.yaml}\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Casos da junção mestre-detalhe (a junção natural é feita por igualdade PK–FK explícita):
+\begin{table}[H]\centering\small
+\begin{tabular}{cll}
+\toprule
+\textbf{Caso} & \textbf{Mestre} & \textbf{Detalhe}\\
+\midrule
+a & Heap, sem índice & Heap, sem índice\\
+b & B+ primária sobre a PK & Heap\\
+c & B+ primária sobre a PK & B+ primária NOT UNIQUE sobre a FK\\
+d & B+ primária sobre a PK & Heap + B+ secundária sobre a FK\\
+e & Heap + Hash secundário sobre a PK & Heap + B+ secundária sobre a FK\\
+\bottomrule
+\end{tabular}
+\end{table}
+Os pares Curso–Disciplina, Curso–Aluno e Aluno–Inscrição representam os três regimes de tamanho: com M = 128 (126 páginas
+para a externa do BNL), os pares Heap–Heap têm (3; 79), (3; 1.022) e (1.022; 715) blocos — ambas, uma ou nenhuma relação
+cabem na memória.
+
+\subsection{Protocolo de medição}
+Para cada ponto, o runner constrói (ou recupera do cache) a base, define a política e faz uma execução de aquecimento não
+registrada, que também valida a saída contra o SQLite. Em cada repetição executa \arq{drop\_all()} e \arq{reset\_stats()}
+(buffer frio), consome o iterador inteiro e coleta os contadores. As consultas são repetidas de 3 a 7 vezes, até o coeficiente
+de variação do tempo e das transferências ficar abaixo de 5\%:
+\[
+CV(x) = \frac{\sqrt{\tfrac{1}{k}\sum_{i=1}^{k}(x_i-\bar x)^2}}{\bar x}.
+\]
+Leituras, gravações, seeks e hit rate foram \textbf{idênticos entre repetições} em todas as configurações; só o tempo variou (56
+das 115 configurações de consulta chegaram a 7 repetições sem CV de tempo abaixo de 5\%, porque os oito experimentos rodaram
+em paralelo). Por isso o tempo é só indicativo e a análise usa blocos. Na manutenção há uma medição por ponto, e o flush das
+páginas alteradas entra na medição. A verificação SQLite compara cardinalidade e um checksum comutativo das chaves da saída.
+
+\subsection{Indicadores e modelo de referência}
+\begin{table}[H]\centering\small
+\begin{tabularx}{\linewidth}{p{4.2cm}L}
+\toprule
+\textbf{Indicador} & \textbf{Definição}\\
+\midrule
+Transferências $T$ & leituras + gravações de blocos.\\
+Seeks $S$ & leituras e gravações não sequenciais no modelo de braço global.\\
+Requisições, acertos, hit rate & contadores do buffer; hit rate = acertos / requisições.\\
+Gravações dirty e forçadas & \arq{dirty\_evictions} e \arq{forced\_writes}.\\
+Estimativa & \arq{est\_transf} e \arq{est\_seeks}, pelo modelo (M6) com os parâmetros reais do catálogo.\\
+Ocupação & blocos de dados, overflow e índice por estrutura (\arq{*\_ocupacao.csv}).\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[H]\centering\small
+\begin{tabularx}{\linewidth}{p{4.6cm}L}
+\toprule
+\textbf{Operação} & \textbf{Transferências no modelo (SKS cap. 15)}\\
+\midrule
+A1 varredura / por chave & $b_r$ \;/\; $b_r/2$ em média\\
+A2 B+ primária, igualdade & $h_i$ (registro na folha)\\
+A5 B+ primária, faixa & $h_i + b$, com $b$ blocos de resposta\\
+A6 B+ secundária, faixa & $h_i + n$, um bloco por registro (pior caso)\\
+BNL & $b_r + \lceil b_r/(M-2)\rceil\, b_s$; $b_r + b_s$ se a menor cabe em $M-2$\\
+INL & $b_r + n_r\, c$, com $c$ o custo de uma sondagem\\
+SMJ & $b_r + b_s$ + ordenação e gravação das entradas não ordenadas\\
+Hash join (sem recursão) & $3(b_r + b_s) + 4 n_h$\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Reprodução}
+\begin{lstlisting}
+python -m venv .venv && .venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m pytest -q                         # 927 testes
+.venv/bin/python -m src.bench.runner --perfil completo --exp todos
+mkdir -p results/completo && mv results/*.csv results/completo/
+.venv/bin/python -m src.bench.plots results/completo --resumo results/RESUMO.md
+\end{lstlisting}
+
+% ============================================================== 5
+\section{Resultados}
+
+Perfil completo, campanha de 30/11/2026. ``Medido / estimado'' em blocos. As 580 observações (121 configurações) têm
+\arq{ok\_sqlite=True}. Os valores são médias das repetições, que coincidem com cada repetição para blocos, seeks e hit rate.
+
+\begin{table}[H]\centering\small
+\begin{tabular}{lrrr}
+\toprule
+\textbf{Experimento} & \textbf{configurações} & \textbf{observações} & \textbf{7 repetições sem CV de tempo < 5\%}\\
+\midrule
+block\_size & 6 & 30 & 3\\
+join\_natural & 57 & 278 & 26\\
+join\_nonunique & 11 & 53 & 5\\
+join\_unique & 11 & 54 & 5\\
+manutencao & 6 & 6 & —\\
+politicas\_buffer & 12 & 57 & 5\\
+sel\_faixa & 12 & 60 & 6\\
+sel\_igualdade & 6 & 42 & 6\\
+\midrule
+\textbf{Total} & \textbf{121} & \textbf{580} & \textbf{56}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Seleção}\label{sec:selecao}
+
+\begin{table}[H]\centering\small
+\begin{tabular}{lrr}
+\toprule
+\textbf{Caminho (Aluno: 20.000 registros, 1.022 blocos)} & \textbf{T medido} & \textbf{T estimado}\\
+\midrule
+A1 — varredura (Heap) & 1.022 & 1.022\\
+A1 — varredura parando na chave (Heap) & 163 & 511\\
+A2 — B+ primária UNIQUE (DRE) & 3 & 3\\
+Hash primário (DRE) & \textbf{1} & 1\\
+Hash secundário (Heap + Hash(DRE)) & 2 & 2,5\\
+A4 — Heap + B+ secundária (DRE) & 3 & 3\\
+\bottomrule
+\end{tabular}
+\caption{Seleção por igualdade em DRE (\arq{sel\_igualdade.csv}).}
+\end{table}
+
+O hash primário é o melhor caminho para igualdade (1 bloco). A varredura que para na chave mede 163, não $b_r/2 = 511$: o aluno
+buscado (o do meio da faixa de DRE) está na posição física 3.183 de 20.000, no bloco $\approx$163, porque o gerador emite os
+alunos em ordem permutada; o modelo usa o caso médio.
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.62\linewidth]{sel_igualdade_medido_estimado.png}
+\caption{Seleção pontual: medido × estimado (escala log).}
+\end{figure}
+
+\begin{table}[H]\centering\small
+\begin{tabular}{lrrrr}
+\toprule
+& \multicolumn{2}{c}{\textbf{1\% (200 registros)}} & \multicolumn{2}{c}{\textbf{50\% (10.000 registros)}}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+\textbf{Caminho} & \textbf{medido} & \textbf{est.} & \textbf{medido} & \textbf{est.}\\
+\midrule
+A1 — varredura (Heap) & 1.022 & 1.022 & \textbf{1.022} & 1.022\\
+A5 — B+ primária sobre CR & \textbf{16} & 17 & \textbf{678} & 685\\
+A6 — Heap + B+ secundária sobre CR & 202 & 202 & 10.047 & 10.002\\
+A5 — B+ primária sobre DRE & 16 & 17 & 654 & 657\\
+A6 — Heap + B+ secundária sobre DRE & 92 & 202 & 4.150 & 10.002\\
+\bottomrule
+\end{tabular}
+\caption{Seleção por faixa (\arq{sel\_faixa.csv}).}
+\end{table}
+
+\begin{itemize}
+\item Com a B+ \textbf{primária} no campo da faixa (A5), o custo é a descida até a folha mais as folhas da resposta: 16 blocos a
+1\% e 678 a 50\%.
+\item O índice \textbf{secundário} (A6) custa cerca de um bloco por registro (livro: $h_i + n$). É bom a 1\% (202 contra 1.022 da
+varredura) e péssimo a 50\% (10.047, quase 10× a varredura). O ponto de equilíbrio teórico, ignorando a descida e o buffer, é
+$1.022/20.000 \approx 5{,}1\%$ de seletividade; a campanha testou só 1\% e 50\%.
+\item Antes da E15 o A6 sobre CR media o dobro (402 e 20.047): o índice gastava uma página de referências por chave. Com a
+referência única embutida na folha, medido e estimado coincidem.
+\item Sobre DRE o A6 mede \textbf{menos} que o pior caso do modelo (92 e 4.150). O Heap não está em ordem de DRE, mas a
+permutação afim do gerador põe DREs consecutivos com passo fixo, e os 200 maiores DREs caem em apenas $\approx$90 blocos
+distintos (hit rate 0,55); a 50\% o buffer reaproveita blocos revisitados (hit rate 0,59). O modelo supõe um bloco por registro.
+\end{itemize}
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.8\linewidth]{sel_faixa_medido_estimado.png}
+\caption{Seleção por faixa: medido × estimado (escala log).}
+\end{figure}
+
+\subsection{Junções}\label{sec:juncoes}
+
+M = 128 páginas de trabalho. As tabelas cobrem os 57 cenários de \arq{join\_natural.csv}; ``—'' = não aplicável (sem índice
+na interna para o INL).
+
+\begin{table}[!htb]\centering\small
+\begin{tabular}{crrrrl}
+\toprule
+\textbf{Caso} & \textbf{BNL} & \textbf{SMJ} & \textbf{Hash} & \textbf{INL} & \textbf{menor}\\
+\midrule
+\multicolumn{6}{l}{\emph{Menor ⋈ menor — Curso (3 blocos) ⋈ Disciplina (79)}}\\
+a & 82 / 82 & 249 / 246 & 374 / 82 & — & BNL\\
+b & 83 / 84 & 244 / 242 & 375 / 84 & 84 / 4.079 & BNL\\
+c & 109 / 111 & 109 / 111 & 403 / 111 & 110 / 4.106 & BNL = SMJ\\
+d & 83 / 84 & 244 / 242 & 375 / 84 & 84 / 4.079 & BNL\\
+e & 82 / 82 & 249 / 246 & 374 / 82 & 83 / 4.079 & BNL\\
+\midrule
+\multicolumn{6}{l}{\emph{Menor ⋈ maior — Curso (3) ⋈ Aluno (1.022)}}\\
+a & 1.025 / 1.025 & 5.306 / 5.119 & 3.869 / 3.107 & — & BNL\\
+b & 1.026 / 1.027 & 5.301 / 5.115 & 3.870 / 3.113 & 1.027 / 41.022 & BNL\\
+c & 1.359 / 1.370 & 1.359 / 1.370 & 4.653 / 4.154 & 1.360 / 41.365 & BNL = SMJ\\
+d & 1.026 / 1.027 & 5.301 / 5.115 & 3.870 / 3.113 & 1.027 / 41.022 & BNL\\
+e & 1.025 / 1.025 & 5.306 / 5.119 & 3.869 / 3.107 & 1.026 / 41.022 & BNL\\
+\midrule
+\multicolumn{6}{l}{\emph{Maior ⋈ maior — Aluno (1.022) ⋈ Inscrição (715)}}\\
+a & \textbf{6.847} / 6.847 & 8.995 / 8.685 & 14.717 / 5.235 & — & BNL\\
+b & 8.527 / 8.563 & \textbf{5.004} / 4.883 & 13.172 / 6.093 & 100.721 / 300.715 & SMJ\\
+c & 14.157 / 14.225 & \textbf{2.439} / 2.453 & 13.594 / 7.395 & 2.445 / 301.145 & SMJ\\
+d & 8.527 / 8.563 & \textbf{5.004} / 4.883 & 13.172 / 6.093 & 100.721 / 300.715 & SMJ\\
+e & \textbf{6.847} / 6.847 & 8.995 / 8.685 & 14.717 / 5.235 & 137.446 / 200.715 & BNL\\
+\bottomrule
+\end{tabular}
+\caption{Junções mestre-detalhe: transferências medido / estimado (\arq{join\_natural.csv}).}
+\end{table}
+
+\begin{itemize}
+\item \textbf{BNL} fica a menos de 2\% do modelo em todos os casos. No maior ⋈ maior nenhuma relação cabe em $M-2 = 126$:
+a externa é Inscrição, e $715 + \lceil 715/126\rceil \cdot 1.022 = 6.847$. Com Curso, a menor cabe e o custo é $b_r + b_s$.
+\item \textbf{SMJ} fica a no máximo 4\% do modelo nas junções naturais (antes da E15: até 36×). No caso c as duas entradas já
+estão ordenadas pela chave e o custo é $b_r + b_s$ = 2.439, o menor de todos para maior ⋈ maior.
+\item \textbf{Hash join} mede de 1,1× a 4,6× o modelo: o executor sempre particiona, mesmo quando a relação de construção
+caberia na memória (o modelo usa $b_r + b_s$ nesse caso — 374 contra 82 em Curso ⋈ Disciplina), e o teste ``a partição
+cabe?'' usa o maior registro do bloco, o que provoca reparticionamentos. O resultado lógico é correto.
+\item \textbf{INL} mede muito abaixo do pior caso do livro, porque os níveis superiores do índice ficam no buffer. Com a externa
+ordenada pela mesma chave (caso c), sondas consecutivas caem na mesma folha: 2.445 transferências contra 100.721 no caso b.
+\end{itemize}
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{join_natural_juncao.png}
+\caption{Junções mestre-detalhe por caso, algoritmo e tamanho (escala log).}
+\end{figure}
+
+\begin{table}[H]\centering\small
+\begin{tabular}{crrrrl}
+\toprule
+\textbf{Caso} & \textbf{BNL} & \textbf{SMJ} & \textbf{Hash} & \textbf{INL} & \textbf{menor}\\
+\midrule
+\multicolumn{6}{l}{\emph{UNIQUE — Aluno ⋈ Detalhes\_do\_Aluno pelo CPF (20.000 ⋈ 20.000)}}\\
+a & 8.514 / 8.550 & 9.240 / 10.050 & \textbf{7.740} / 6.074 & — & Hash\\
+d, e & 8.514 / 8.550 & 9.240 / 10.050 & \textbf{7.740} / 6.074 & 29.776 / 40.702 & Hash\\
+\midrule
+\multicolumn{6}{l}{\emph{NOT UNIQUE — Turma ⋈ Aluno por professor (8.000 ⋈ 20.000)}}\\
+a & \textbf{2.825} / 2.838 & 6.257 / 7.650 & 5.481 / 4.634 & — & BNL\\
+d, e & \textbf{2.825} / 2.838 & 6.257 / 7.650 & 5.481 / 4.634 & 82.987 / 88.050 & BNL\\
+\bottomrule
+\end{tabular}
+\caption{Equijunções fora do campo de organização (\arq{join\_unique.csv}, \arq{join\_nonunique.csv}). Os casos d e e
+diferem só nos índices secundários, que BNL, SMJ e hash join não usam; por isso os custos coincidem.}
+\end{table}
+Nas equijunções o SMJ fica 8\% (CPF) e 18\% (professor) abaixo do modelo; a diferença está nas fases de ordenação (o merge
+lê $b_r + b_s$, como previsto) e não foi decomposta em detalhe.
+
+\begin{figure}[H]\centering
+\begin{minipage}{0.49\linewidth}\centering\includegraphics[width=\linewidth]{join_unique_juncao.png}\end{minipage}\hfill
+\begin{minipage}{0.49\linewidth}\centering\includegraphics[width=\linewidth]{join_nonunique_juncao.png}\end{minipage}
+\caption{Equijunção UNIQUE (esq.) e NOT UNIQUE (dir.) por algoritmo e caso (escala log).}
+\end{figure}
+
+\subsection{Políticas de buffer}\label{sec:politicas}
+\begin{table}[H]\centering\small
+\begin{tabular}{lrrrr}
+\toprule
+\textbf{Operação} & \textbf{LRU} & \textbf{MRU} & \textbf{FIFO} & \textbf{CLOCK}\\
+\midrule
+BNL Aluno ⋈ Inscrição (Heap) & 6.847 & 6.847 & 6.847 & 6.847\\
+INL Inscrição ⋈ B+(DRE) & 100.721 & \textbf{97.464} & 100.721 & 100.721\\
+A6 sobre CR, 50\% & 10.048 & \textbf{9.545} & 10.048 & 10.048\\
+\bottomrule
+\end{tabular}
+\caption{Transferências por política (\arq{politicas\_buffer.csv}).}
+\end{table}
+No BNL a interna é relida inteira a cada lote da externa e cada leitura é única dentro da passada, de modo que as quatro políticas
+empatam. Nos acessos com reuso (sondas do INL; o A6, que revisita blocos do Heap fora de ordem) o \textbf{MRU} reduz o custo em
+3,2\% e 5,0\% frente ao LRU, como prevê o livro para padrões cíclicos maiores que o buffer (SKS §13.5.2); LRU, FIFO e Clock
+empatam nesses padrões. Não é uma regra universal.
+
+\begin{figure}[H]\centering
+\begin{minipage}{0.49\linewidth}\centering\includegraphics[width=\linewidth]{politicas_buffer_hit_rate.png}\end{minipage}\hfill
+\begin{minipage}{0.49\linewidth}\centering\includegraphics[width=\linewidth]{politicas_buffer_juncao.png}\end{minipage}
+\caption{Hit rate (esq.) e transferências (dir.) por política de substituição.}
+\end{figure}
+
+\subsection{Tamanho do bloco e manutenção}\label{sec:bloco}
+\begin{table}[H]\centering\small
+\begin{tabular}{lrr}
+\toprule
+\textbf{Bloco} & \textbf{A1 varredura (Aluno)} & \textbf{BNL Aluno ⋈ Inscrição, M = 10}\\
+\midrule
+2\,KB & 2.075 & 366.638 / 372.854\\
+4\,KB & 1.022 & 86.732 / 92.695\\
+8\,KB & 507 & 19.232 / 23.170\\
+\bottomrule
+\end{tabular}
+\caption{Efeito do tamanho do bloco (\arq{block\_size.csv}).}
+\end{table}
+Dobrar o bloco divide a varredura por $\approx$2 e o BNL com pouca memória por 4,2–4,5, porque $\lceil b_r/(M-2)\rceil\, b_s$
+cai com o quadrado do número de blocos. Como M é fixo em páginas, a memória em bytes cresce com $B$: a comparação não é a
+memória constante em bytes.
+
+Manutenção (remover 5\% de Aluno e reinserir os mesmos registros, \arq{manutencao.csv}): Heap 3.980, B+ 4.007 e Hash 4.000
+transferências; o Heap com dois índices secundários (Hash(CPF) + B+(CR)) custa \textbf{9.428} — os dois índices mais que dobram o
+custo, e as gravações passam de 1.990 para 4.545.
+
+\begin{figure}[H]\centering
+\begin{minipage}{0.49\linewidth}\centering\includegraphics[width=\linewidth]{block_size_medido_estimado.png}\end{minipage}\hfill
+\begin{minipage}{0.49\linewidth}\centering\includegraphics[width=\linewidth]{manutencao_ocupacao.png}\end{minipage}
+\caption{Tamanho do bloco: medido × estimado (esq.); ocupação antes e depois da manutenção (dir.).}
+\end{figure}
+
+\subsection{Seeks e indicadores do buffer}\label{sec:seeks}
+O enunciado (§6.1) pede, por operação, leituras, gravações, requisições, acertos, hit rate e seeks, e o modelo calcula seeks
+separadamente das transferências. A tabela reúne esses indicadores para as operações principais.
+
+{\footnotesize\setlength{\tabcolsep}{4.5pt}
+\begin{longtable}{lrrrrrr}
+\toprule
+\textbf{Operação} & \textbf{leituras} & \textbf{gravações} & \textbf{seeks} & \textbf{seeks est.} & \textbf{requisições} & \textbf{hit rate}\\
+\midrule\endhead
+\multicolumn{7}{l}{\emph{Seleção em Aluno}}\\
+A1 varredura & 1.022 & 0 & 1 & 1 & 1.022 & 0,00\\
+A2 B+ primária (DRE) & 3 & 0 & 3 & 3 & 4 & 0,25\\
+Hash primário (DRE) & 1 & 0 & 1 & 1 & 2 & 0,50\\
+Hash secundário (DRE) & 2 & 0 & 2 & 2,5 & 2 & 0,00\\
+A5 B+ primária (CR), 1\% & 16 & 0 & 3 & 4 & 17 & 0,06\\
+A5 B+ primária (CR), 50\% & 678 & 0 & 1 & 4 & 678 & 0,00\\
+A6 B+ secundária (CR), 1\% & 202 & 0 & 202 & 202 & 204 & 0,01\\
+A6 B+ secundária (CR), 50\% & 10.047 & 0 & 10.047 & 10.002 & 10.065 & 0,00\\
+A6 B+ secundária (DRE), 1\% & 92 & 0 & 92 & 202 & 204 & 0,55\\
+A6 B+ secundária (DRE), 50\% & 4.150 & 0 & 4.150 & 10.002 & 10.047 & 0,59\\
+\midrule
+\multicolumn{7}{l}{\emph{Junção Aluno ⋈ Inscrição (M = 128)}}\\
+BNL, caso a & 6.847 & 0 & 12 & 12 & 6.847 & 0,00\\
+SMJ, caso a & 5.239 & 3.756 & 4.407 & 5.239 & 245.223 & 0,98\\
+SMJ, caso c (entradas ordenadas) & 2.439 & 0 & 2.273 & 2.453 & 2.439 & 0,00\\
+Hash join, caso a & 8.077 & 6.640 & 10.433 & 3.486 & 456.034 & 0,98\\
+INL, caso b (B+ primária) & 100.721 & 0 & 100.721 & 300.715 & 400.715 & 0,75\\
+INL, caso c (externa ordenada) & 2.445 & 0 & 2.277 & 301.145 & 401.137 & 0,99\\
+INL, caso e (Hash secundário) & 137.446 & 0 & 137.446 & 200.715 & 203.350 & 0,32\\
+\midrule
+\multicolumn{7}{l}{\emph{Equijunções}}\\
+SMJ, CPF & 5.495 & 3.745 & 4.575 & 6.064 & 85.476 & 0,94\\
+Hash join, CPF & 4.473 & 3.267 & 4.306 & 4.042 & 44.447 & 0,90\\
+INL, CPF & 29.776 & 0 & 29.776 & 40.702 & 101.093 & 0,71\\
+SMJ, professor & 3.763 & 2.494 & 2.417 & 4.616 & 55.662 & 0,93\\
+Hash join, professor & 2.838 & 2.643 & 2.270 & 3.082 & 28.769 & 0,90\\
+INL, professor & 82.987 & 0 & 78.310 & 88.050 & 324.153 & 0,74\\
+\bottomrule
+\caption{Leituras, gravações, seeks (medido e estimado), requisições e hit rate (\arq{sel\_*.csv}, \arq{join\_*.csv}).}
+\end{longtable}}
+
+\begin{itemize}
+\item \textbf{Seeks na seleção} batem com o modelo, exceto no A5, que mede 1–3 contra 4: o modelo cobra um seek por nível
+mais um para as folhas, mas depois do bulk load as folhas (e parte dos nós) são contíguas no arquivo e o braço simulado as
+lê em sequência. No A6 cada registro custa um seek, como no
+modelo, salvo sobre DRE (menos blocos distintos).
+\item \textbf{BNL} faz só 12 seeks para 6.847 transferências: cada passada da interna é sequencial. É o algoritmo mais
+favorável a discos com seek caro.
+\item \textbf{Hash join} faz 3× os seeks estimados (10.433 × 3.486): as gravações se alternam entre os $n_h$ arquivos de
+partição (cada troca de arquivo é um seek no modelo de braço global) e os reparticionamentos acrescentam passadas.
+\item \textbf{Requisições} ao buffer superam muito as transferências em SMJ e hash join (hit rate 0,90–0,98): as páginas da
+área de trabalho e dos temporários são repinadas a cada tupla processada, sem custo de disco.
+\item \textbf{INL}: o hit rate explica a diferença para o modelo de pior caso — 0,75 com B+ primária, 0,99 com a externa
+ordenada e só 0,32 com hash secundário, cujos buckets dispersos quase não se reaproveitam.
+\end{itemize}
+
+\subsection{Diferenças medido × estimado que permanecem}
+\begin{table}[H]\centering\small
+\begin{tabularx}{\linewidth}{p{4.8cm}Lp{2.2cm}}
+\toprule
+\textbf{Divergência} & \textbf{Causa} & \textbf{Seção}\\
+\midrule
+Hash join: 1,1× a 4,6× as transferências e 3× os seeks & particiona mesmo quando a relação cabe em memória; teste ``cabe?'' conservador; gravação alternada nas partições & \ref{sec:seeks}\\
+INL muito abaixo do modelo & o livro usa o pior caso com buffer frio por sonda; o buffer mantém a raiz e os níveis superiores & \ref{sec:seeks}\\
+A6 sobre DRE abaixo do modelo & a permutação do gerador concentra os registros selecionados em poucos blocos & \ref{sec:selecao}\\
+A1 por chave abaixo de $b_r/2$ & o registro buscado está no bloco $\approx$163 & \ref{sec:selecao}\\
+SMJ das equijunções 8–18\% abaixo & diferença nas fases de ordenação, não decomposta & \ref{sec:juncoes}\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ============================================================== 6
+\section{Conclusão e recomendações}\label{sec:conclusao}
+
+As 121 configurações (580 observações) produziram resultados corretos, validados contra o SQLite, e o modelo de custo do livro
+foi reproduzido dentro de poucos por cento para varredura, A2, A5, A6, BNL e SMJ; as divergências restantes (hash join, INL)
+estão explicadas na seção anterior. A revisão cruzada mostrou que validar resultados não basta: os piores desvios de custo da
+primeira versão (Heap quadrático, rascunho com I/O, SMJ com temporários por grupo, índice com uma página por chave) davam
+resultados corretos e só apareceram na comparação medido × estimado.
+
+\begin{longtable}{p{4.6cm}p{8.6cm}p{1.4cm}}
+\toprule
+\textbf{Carga} & \textbf{Recomendação (configurações ensaiadas)} & \textbf{Seção}\\
+\midrule\endhead
+Seleção pontual pela chave & \textbf{Hash primário} no campo (1 bloco); senão Hash secundário (2) ou B+ (3) & \ref{sec:selecao}\\
+Faixa de 1\% & \textbf{B+ primária} no campo da faixa (16); B+ secundária aceitável (202 contra 1.022) & \ref{sec:selecao}\\
+Faixa de 50\% & \textbf{B+ primária} (678); sem ela, \textbf{varredura} (1.022) — nunca índice secundário (10.047) & \ref{sec:selecao}\\
+Organização primária geral & B+ sobre o campo mais usado em faixas e junções; Hash só para carga só de igualdade; Heap para varredura e manutenção barata & \ref{sec:selecao}–\ref{sec:bloco}\\
+Índices secundários & só para consultas muito seletivas (abaixo de $\approx$5\%); dois índices mais que dobram o custo de manutenção & \ref{sec:selecao}, \ref{sec:bloco}\\
+Junção com a menor relação cabendo em $M-2$ & \textbf{BNL} (lê cada relação uma vez, poucos seeks) & \ref{sec:juncoes}, \ref{sec:seeks}\\
+Maior ⋈ maior, sem ordem (casos a, e) & \textbf{BNL} (6.847) & \ref{sec:juncoes}\\
+Maior ⋈ maior, uma entrada ordenada (b, d) & \textbf{SMJ} (5.004) & \ref{sec:juncoes}\\
+Maior ⋈ maior, ambas ordenadas (c) & \textbf{SMJ} (2.439); INL com externa ordenada é equivalente (2.445) & \ref{sec:juncoes}\\
+Equijunção UNIQUE fora do campo de organização & \textbf{Hash join} (7.740) & \ref{sec:juncoes}\\
+Equijunção NOT UNIQUE & \textbf{BNL} (2.825) & \ref{sec:juncoes}\\
+Política de buffer & \textbf{MRU} para sondas repetidas e varreduras maiores que o buffer; indiferente no BNL & \ref{sec:politicas}\\
+Tamanho do bloco & 8\,KB para varreduras e junções com pouca memória (BNL 4,5× menor que com 4\,KB) & \ref{sec:bloco}\\
+\bottomrule
+\end{longtable}
+
+\paragraph{Limitações.}
+\begin{itemize}
+\item O hash join desta implementação particiona de forma conservadora; as recomendações sobre ele valem para esta bancada,
+não para o algoritmo do livro em geral.
+\item A B+ secundária NOT UNIQUE dá uma página de referências a cada chave com mais de uma referência (20.080 blocos para
+Inscrição.DRE); páginas de referências compartilhadas entre chaves reduziriam o espaço.
+\item Os tamanhos de registro, as estatísticas de catálogo e o espaço reservado (seções~\ref{sec:registros} e~\ref{sec:fisico}) vêm de cargas diagnósticas
+complementares com o mesmo código, não dos arquivos da campanha. Não se mediu o pico de espaço temporário durante as consultas.
+\item A validação por checksum não é igualdade atributo a atributo, e o tempo de parede é só indicativo.
+\item As recomendações valem para as configurações e a distribuição de dados medidas.
+\end{itemize}
+
+% ============================================================== referências
+\begin{thebibliography}{9}
+\bibitem{enunciado} RAMIREZ, Milton R. \emph{Avaliação 2 — Indexação e Processamento de Consultas}. Construção de Banco de
+Dados, UFRJ, 2026.2.
+\bibitem{sks} SILBERSCHATZ, Abraham; KORTH, Henry F.; SUDARSHAN, S. \emph{Database System Concepts}. 7.~ed. McGraw-Hill
+Education, 2019. Capítulos 12 a 15.
+\bibitem{repo} Repositório do projeto: \url{https://github.com/Kauagpaiva/banco-de-dados} — decisões em \arq{docs/decisoes/},
+contratos em \arq{docs/INTERFACES.md}, configurações em \arq{config/} e resultados em \arq{results/}.
+\end{thebibliography}
+
+\end{document}

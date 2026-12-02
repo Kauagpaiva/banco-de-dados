@@ -243,7 +243,7 @@ def grafico_juncao(ag: pd.DataFrame, destino: Path, exp: str) -> Optional[Path]:
     d["tamanho"] = [f"{a} ⋈ {b}" for a, b in pares]
     tamanhos = [f"{a} ⋈ {b}" for a, b in sorted(set(pares))]
     algs = [a for a in COR_ALGORITMO if a in set(d["algoritmo"])]
-    fig, eixos = plt.subplots(1, len(tamanhos), figsize=(min(5.2 * len(tamanhos), 20), 4.6),
+    fig, eixos = plt.subplots(1, len(tamanhos), figsize=(min(max(5.2 * len(tamanhos), 7.5), 20), 5.0),
                               squeeze=False)
     # Parâmetros que variam *dentro* de (algoritmo, caso, tamanho) entram no eixo x, para não
     # tirar a média entre eles (ex.: block_size, políticas). Se a política só acompanha o
@@ -269,11 +269,13 @@ def grafico_juncao(ag: pd.DataFrame, destino: Path, exp: str) -> Optional[Path]:
         ax.set_yscale("log")
         _eixos(ax, f"tamanhos {tam}", "blocos transferidos (média, log)")
     alcas, nomes = eixos[0][0].get_legend_handles_labels()
-    fig.legend(alcas, nomes, loc="upper right", ncol=len(algs), frameon=False, fontsize=9)
+    # legenda embaixo: com 1 só painel, no topo ela colidia com o título (relatório M13)
+    fig.legend(alcas, nomes, loc="lower center", bbox_to_anchor=(0.5, 0.0), ncol=len(algs),
+               frameon=False, fontsize=9)
     fig.suptitle(f"{exp}: transferências por algoritmo × caso × tamanho", color=TINTA,
                  fontsize=11, x=0.01, ha="left")
-    # rect: espaço para título e legenda acima dos painéis
-    return _salvar(fig, destino / f"{exp}_juncao.png", rect=(0, 0, 1, 0.92))
+    # rect: espaço para o título acima e a legenda abaixo dos painéis
+    return _salvar(fig, destino / f"{exp}_juncao.png", rect=(0, 0.07, 1, 0.93))
 
 
 def grafico_ocupacao(csv_ocup: Path, destino: Path, exp: str) -> Optional[Path]:

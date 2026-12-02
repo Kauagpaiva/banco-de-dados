@@ -4,3 +4,9 @@ __pycache__/
 *.pyc
 .pytest_cache/
 .hypothesis/
+
+# LaTeX (relatório técnico)
+relatorio/*.aux
+relatorio/*.log
+relatorio/*.out
+relatorio/*.toc

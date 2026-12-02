@@ -25,6 +25,8 @@ Rio de Janeiro — 2026
 
 ---
 
+> **Versão oficial: `relatorio/relatorio_tecnico.pdf`, gerada de `relatorio/relatorio_tecnico.tex`** (01/12/2026), que acrescenta a seção 5.5 (seeks e indicadores do buffer). Este Markdown é mantido como rascunho de trabalho.
+
 > **Versão revisada — 01/12/2026.** Campanha completa após E15: 121 configurações, 580 observações com `ok_sqlite=True`. Base da revisão: [main 1a91287b](https://github.com/Kauagpaiva/banco-de-dados/tree/1a91287b98b132e2de921d1ea41de83b2c71fd27); campanha [821182f](https://github.com/Kauagpaiva/banco-de-dados/commit/821182fce0e472b826218b75314dae16a8a4e4b0). Integrantes conforme [PROGRESS.md](../PROGRESS.md). Estatísticas físicas complementares foram reproduzidas em [diagnóstico E18](https://github.com/Kauagpaiva/banco-de-dados/actions/runs/46707095783), separado da campanha original.
 
 ## Introdução
@@ -540,7 +542,8 @@ O tempo não fundamenta a comparação de algoritmos devido à execução parale
 | A4 — Heap + B+ secundária sobre DRE | 3 | 3 |
 
 O hash primário é o melhor caminho para igualdade (1 bloco), seguido do hash secundário e da B+. O "A1 parando na chave"
-mede menos que br/2 só porque o DRE buscado está no começo do arquivo (o modelo usa o caso médio).
+mede 163, não br/2 = 511: o aluno buscado (o do meio da faixa de DRE) está na posição física 3.183 de 20.000, no bloco ≈163,
+porque o gerador emite os alunos em ordem permutada; o modelo usa o caso médio.
 
 ![Figura 2 — Seleção pontual: medido × estimado](../results/completo/plots/sel_igualdade_medido_estimado.png)
 
@@ -559,8 +562,9 @@ mede menos que br/2 só porque o DRE buscado está no começo do arquivo (o mode
   **péssimo a 50%** (10 047, ~10× a varredura linear). O cruzamento teórico aproximado, ignorando descida e cache, é 1.022/20.000 ≈ 5,1%. A campanha só testou 1% e 50%, não o cruzamento.
 - Antes da E15 o A6 sobre CR media o **dobro** (cerca de 402 e 20 mil): o índice gastava uma página de referências por chave. Com a referência
   única embutida na folha, o medido passou a coincidir com o estimado (seção 2.5).
-- Sobre DRE (a ordem física do Heap coincide com a do campo) o A6 mede **menos** que o estimado (92 a 1% e 4 150 a 50%): registros
-  vizinhos caem no mesmo bloco e o buffer acerta; o modelo do livro supõe o pior caso (um bloco por registro).
+- Sobre DRE o A6 mede **menos** que o estimado (92 a 1% e 4 150 a 50%). O Heap **não** está em ordem de DRE, mas a permutação
+  afim do gerador põe DREs consecutivos com passo fixo (2.501 posições), e os 200 maiores DREs caem em apenas ≈90 blocos
+  distintos (hit rate 0,55); a 50% o buffer reaproveita blocos revisitados (hit rate 0,59). O modelo supõe um bloco por registro.
 
 ![Figura 3 — Seleção por faixa: medido × estimado](../results/completo/plots/sel_faixa_medido_estimado.png)
 
@@ -615,10 +619,6 @@ INL depende da ordem da externa e da cache: no caso c maior × maior, 2.445 tran
 ![Figura 5 — Junções naturais por caso, algoritmo e porte](../results/completo/plots/join_natural_juncao.png)
 
 *Figura 5 — Junções naturais por caso, algoritmo e porte. Fonte: CSV correspondente da campanha completa de 30/11/2026; gráfico M12.*
-
-![Figura 6 — Junções naturais: medido × estimado](../results/completo/plots/join_natural_medido_estimado.png)
-
-*Figura 6 — Junções naturais: medido × estimado. Fonte: CSV correspondente da campanha completa de 30/11/2026; gráfico M12.*
 
 **Equijunções — 22 configurações de join_unique.csv e join_nonunique.csv**
 
@@ -695,8 +695,8 @@ Manutenção (remove 5% e reinsere os mesmos registros de Aluno): Heap 3 980, B+
 |---|---|---|
 | Hash join: exemplos de 1,12× a 4,56× o modelo nas junções naturais | particiona mesmo quando cabe em memória; teste "cabe?" conservador (maior registro) | `join_hash.py`; `docs/decisoes/M10.md` |
 | INL bem abaixo do modelo | o livro usa pior caso com buffer frio por sonda; o buffer mantém a raiz e os níveis superiores | 5.3 |
-| A6 sobre DRE abaixo do modelo | ordem física do Heap coincide com o campo (acertos no buffer) | 5.2 |
-| A1 "parando na chave" abaixo de br/2 | o valor buscado está no início do arquivo | 5.1 |
+| A6 sobre DRE abaixo do modelo | a permutação do gerador concentra os registros selecionados em poucos blocos | 5.2 |
+| A1 "parando na chave" abaixo de br/2 | o registro buscado está no bloco ≈163 (ordem de geração permutada) | 5.1 |
 
 ## 6. Conclusão e recomendações
 
