@@ -1,0 +1,873 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bancada de SBD — Avaliação 2</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0d1024; --bg2:#141838; --card:#1a1f45; --card2:#222857; --line:#2d3470;
+  --ink:#eef0ff; --muted:#a3a8d6; --dim:#6f75a8;
+  --coral:#ff6b6b; --teal:#2dd4bf; --sun:#fbbf24; --violet:#a78bfa; --sky:#60a5fa; --pink:#f472b6;
+  --ok:#34d399; --bad:#fb7185;
+  --r:18px; --ease:cubic-bezier(.2,.8,.2,1);
+  --fh:"Space Grotesk",system-ui,sans-serif; --fb:"Inter",system-ui,sans-serif; --fm:"JetBrains Mono",ui-monospace,monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--bg);color:var(--ink);font-family:var(--fb);overflow:hidden}
+body::before,body::after{content:"";position:fixed;width:60vmax;height:60vmax;border-radius:50%;filter:blur(90px);opacity:.18;z-index:0;animation:flutua 26s ease-in-out infinite alternate}
+body::before{background:var(--violet);top:-25vmax;left:-20vmax}
+body::after{background:var(--teal);bottom:-30vmax;right:-20vmax;animation-delay:-13s}
+@keyframes flutua{to{transform:translate(8vmax,6vmax) scale(1.15)}}
+
+/* ------------------------------------------------ estrutura dos slides */
+#deck{position:fixed;inset:0;z-index:1}
+.slide{position:absolute;inset:0;padding:6vh 6vw 10vh;display:flex;flex-direction:column;justify-content:center;
+  opacity:0;pointer-events:none;transform:translateX(6vw) scale(.98);
+  transition:opacity .6s var(--ease),transform .7s var(--ease)}
+.slide.ativo{opacity:1;pointer-events:auto;transform:none}
+.slide.antes{transform:translateX(-6vw) scale(.98)}
+.slide .rv{opacity:0;transform:translateY(22px)}
+.slide.ativo .rv{animation:sobe .7s var(--ease) forwards}
+@keyframes sobe{to{opacity:1;transform:none}}
+.slide.ativo .rv:nth-child(1){animation-delay:.10s}.slide.ativo .rv:nth-child(2){animation-delay:.22s}
+.slide.ativo .rv:nth-child(3){animation-delay:.34s}.slide.ativo .rv:nth-child(4){animation-delay:.46s}
+.slide.ativo .rv:nth-child(5){animation-delay:.58s}.slide.ativo .rv:nth-child(6){animation-delay:.70s}
+.slide.ativo .rv:nth-child(7){animation-delay:.82s}.slide.ativo .rv:nth-child(8){animation-delay:.94s}
+.slide.ativo .rv:nth-child(9){animation-delay:1.06s}.slide.ativo .rv:nth-child(10){animation-delay:1.18s}
+
+/* ------------------------------------------------ tipografia */
+.kicker{font-family:var(--fm);font-size:clamp(11px,1.1vw,14px);letter-spacing:.16em;text-transform:uppercase;color:var(--teal);margin-bottom:1.2vh}
+h1{font-family:var(--fh);font-weight:700;font-size:clamp(34px,5.6vw,82px);line-height:1.02;letter-spacing:-.02em}
+h2{font-family:var(--fh);font-weight:700;font-size:clamp(26px,3.4vw,52px);line-height:1.08;letter-spacing:-.015em;margin-bottom:3vh}
+h3{font-family:var(--fh);font-weight:600;font-size:clamp(16px,1.55vw,24px);margin-bottom:.8vh}
+p,li{font-size:clamp(14px,1.35vw,21px);line-height:1.5;color:var(--muted)}
+b,strong{color:var(--ink);font-weight:600}
+.mark{background:linear-gradient(transparent 62%,rgba(251,191,36,.45) 62%);color:var(--ink);padding:0 .1em}
+.mono{font-family:var(--fm)}
+code{font-family:var(--fm);font-size:.88em;background:rgba(255,255,255,.07);padding:.08em .35em;border-radius:6px;color:var(--sun)}
+.c-coral{color:var(--coral)}.c-teal{color:var(--teal)}.c-sun{color:var(--sun)}.c-violet{color:var(--violet)}.c-sky{color:var(--sky)}.c-pink{color:var(--pink)}.c-ok{color:var(--ok)}.c-bad{color:var(--bad)}
+ul.lista{list-style:none;display:grid;gap:1.4vh}
+ul.lista li{padding-left:1.6em;position:relative}
+ul.lista li::before{content:"";position:absolute;left:.2em;top:.6em;width:.55em;height:.55em;border-radius:3px;background:var(--teal);transform:rotate(45deg)}
+
+/* ------------------------------------------------ blocos */
+.grid{display:grid;gap:2.4vh 2vw;align-content:start}
+.g2{grid-template-columns:repeat(2,1fr)}.g3{grid-template-columns:repeat(3,1fr)}.g4{grid-template-columns:repeat(4,1fr)}
+.g-12{grid-template-columns:1fr 1.4fr}.g-21{grid-template-columns:1.4fr 1fr}
+.card{background:linear-gradient(160deg,var(--card),var(--bg2));border:1px solid var(--line);border-radius:var(--r);padding:2.6vh 1.6vw;position:relative;overflow:hidden}
+.card.acc::before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--a,var(--teal))}
+.card p{font-size:clamp(13px,1.18vw,18px)}
+.pill{display:inline-block;font-family:var(--fm);font-size:clamp(10px,.95vw,13px);padding:.3em .8em;border-radius:99px;background:rgba(45,212,191,.14);color:var(--teal);margin:0 .3em .5em 0}
+.pill.coral{background:rgba(255,107,107,.15);color:var(--coral)}.pill.sun{background:rgba(251,191,36,.15);color:var(--sun)}.pill.violet{background:rgba(167,139,250,.16);color:var(--violet)}
+.big{font-family:var(--fh);font-weight:700;font-size:clamp(40px,6vw,92px);line-height:1;letter-spacing:-.03em}
+.legenda{font-size:clamp(12px,1.05vw,16px);color:var(--dim);margin-top:1vh}
+.formula{font-family:var(--fm);font-size:clamp(16px,1.8vw,28px);color:var(--sun);background:rgba(0,0,0,.25);border:1px dashed var(--line);border-radius:14px;padding:1.6vh 1.4vw;text-align:center;margin:1.4vh 0}
+.citacao{font-family:var(--fh);font-size:clamp(22px,2.8vw,44px);line-height:1.2;max-width:22ch}
+.rodape-fonte{position:absolute;bottom:4.2vh;left:6vw;font-family:var(--fm);font-size:clamp(10px,.85vw,12px);color:var(--dim)}
+
+/* ------------------------------------------------ capa / seção */
+.capa{justify-content:center}
+.capa .blocos{position:absolute;right:6vw;top:50%;transform:translateY(-50%);display:grid;grid-template-columns:repeat(6,4.2vw);gap:.8vw}
+.capa .blocos i{display:block;width:4.2vw;height:4.2vw;border-radius:10px;background:var(--card2);border:1px solid var(--line);animation:pisca 3.2s ease-in-out infinite}
+@keyframes pisca{0%,100%{background:var(--card2)}50%{background:var(--teal);box-shadow:0 0 22px rgba(45,212,191,.6)}}
+.nomes{display:flex;flex-wrap:wrap;gap:.6vh 1.6vw;margin-top:5vh;max-width:56vw}
+.nomes span{font-size:clamp(12px,1.15vw,17px);color:var(--muted)}
+.secao{justify-content:center;align-items:flex-start}
+.secao .num{font-family:var(--fh);font-size:clamp(90px,16vw,240px);font-weight:700;line-height:.85;
+  background:linear-gradient(120deg,var(--a,var(--teal)),var(--violet));-webkit-background-clip:text;background-clip:text;color:transparent;opacity:.9}
+.secao h1{margin-top:1vh}
+.secao p{max-width:48ch;margin-top:2vh}
+
+/* ------------------------------------------------ camadas */
+.camadas{display:grid;gap:1.4vh}
+.camada{display:grid;grid-template-columns:4.5vw 1fr auto;align-items:center;gap:1.2vw;padding:1.7vh 1.4vw;border-radius:16px;
+  background:var(--card);border:1px solid var(--line);border-left:6px solid var(--a)}
+.camada .n{font-family:var(--fh);font-size:clamp(22px,2.6vw,40px);font-weight:700;color:var(--a)}
+.camada .t{font-family:var(--fh);font-weight:600;font-size:clamp(15px,1.5vw,22px)}
+.camada .d{font-size:clamp(12px,1.05vw,16px);color:var(--muted)}
+.camada .p{font-family:var(--fm);font-size:clamp(10px,.95vw,14px);color:var(--dim)}
+.seta-v{height:2.2vh;margin-left:2.6vw;border-left:2px dashed var(--line)}
+
+/* ------------------------------------------------ fluxo */
+.fluxo{display:flex;gap:1vw;align-items:stretch;flex-wrap:wrap}
+.passo{flex:1;min-width:13vw;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:2vh 1.2vw;position:relative}
+.passo .k{font-family:var(--fh);font-weight:700;font-size:clamp(26px,3vw,46px);color:var(--a,var(--teal));line-height:1}
+.passo h3{margin-top:1vh}
+
+/* ------------------------------------------------ blocos de disco */
+.disco{display:flex;gap:.5vw;flex-wrap:wrap;margin:1.6vh 0}
+.bk{width:clamp(34px,3.6vw,56px);height:clamp(34px,3.6vw,56px);border-radius:10px;display:grid;place-items:center;
+  font-family:var(--fm);font-size:clamp(10px,.9vw,13px);border:1px solid var(--line);background:var(--card2);color:var(--muted)}
+.bk.h{background:var(--violet);color:#1b1240;font-weight:600}
+.bk.u{background:rgba(45,212,191,.22);color:var(--teal);border-color:rgba(45,212,191,.5)}
+.bk.l{background:rgba(255,107,107,.14);color:var(--coral);border-style:dashed}
+.bk.e{opacity:.4;border-style:dashed}
+
+/* ------------------------------------------------ slotted page */
+.pagina{display:flex;height:9vh;border-radius:12px;overflow:hidden;border:1px solid var(--line);margin:1.2vh 0}
+.pagina div{display:grid;place-items:center;font-family:var(--fm);font-size:clamp(10px,.9vw,13px)}
+.pg-cab{background:var(--violet);color:#1b1240;width:9%}
+.pg-slot{background:rgba(96,165,250,.35);width:16%}
+.pg-livre{flex:1;background:repeating-linear-gradient(45deg,transparent 0 8px,rgba(255,255,255,.04) 8px 16px);color:var(--dim)}
+.pg-reg{background:rgba(45,212,191,.3);width:12%;border-left:1px solid var(--bg)}
+
+/* ------------------------------------------------ árvore B+ */
+.arvore{display:grid;gap:3vh;justify-items:center;margin-top:1vh}
+.nivel{display:flex;gap:1.2vw}
+.no{display:flex;border-radius:10px;overflow:hidden;border:1px solid var(--line)}
+.no span{padding:.8vh .8vw;font-family:var(--fm);font-size:clamp(11px,1vw,15px);background:var(--card2);border-right:1px solid var(--line)}
+.no span:last-child{border-right:0}
+.no.raiz span{background:rgba(167,139,250,.28)}
+.no.folha span{background:rgba(45,212,191,.2)}
+.no.novo{animation:nasce 1.4s var(--ease) 1.2s both}
+@keyframes nasce{0%{transform:scale(.3);opacity:0}70%{transform:scale(1.12);opacity:1}100%{transform:none}}
+.folhas-enc{display:flex;align-items:center;gap:.4vw}
+.folhas-enc em{color:var(--teal);font-style:normal;font-family:var(--fm)}
+
+/* ------------------------------------------------ hash */
+.buckets{display:grid;gap:1vh}
+.bucket{display:flex;align-items:center;gap:.6vw}
+.bucket .id{font-family:var(--fm);width:3.2vw;color:var(--dim);font-size:clamp(11px,.95vw,14px)}
+.bucket .bk{width:auto;padding:0 .8vw}
+.bucket .of{background:rgba(251,191,36,.18);color:var(--sun);border-color:rgba(251,191,36,.5)}
+.bucket .lig{color:var(--sun);font-family:var(--fm)}
+
+/* ------------------------------------------------ gráficos */
+.graf{display:grid;gap:2vh;margin-top:1vh}
+.linha-g{display:grid;grid-template-columns:minmax(10vw,15vw) 1fr;gap:1vw;align-items:center}
+.linha-g .rot{font-size:clamp(13px,1.25vw,19px);color:var(--muted);text-align:right;line-height:1.2}
+.barras{display:grid;gap:.6vh}
+.barra{height:clamp(18px,3.4vh,38px);border-radius:0 8px 8px 0;width:0;transition:width 1.3s var(--ease);position:relative;min-width:2px}
+.barra span{position:absolute;left:calc(100% + .5vw);top:50%;transform:translateY(-50%);font-family:var(--fm);font-size:clamp(12px,1.15vw,17px);white-space:nowrap;color:var(--ink)}
+.barra.m{background:linear-gradient(90deg,var(--coral),#ff9f7a)}
+.barra.e{background:rgba(167,139,250,.55)}
+.barra.alt{background:linear-gradient(90deg,var(--teal),#7ff0dd)}
+.barra.n{background:linear-gradient(90deg,#4b5394,#6b74b8)}
+.legenda-g{display:flex;gap:1.6vw;font-size:clamp(11px,1vw,14px);color:var(--muted);margin-bottom:1vh}
+.legenda-g i{display:inline-block;width:.9em;height:.9em;border-radius:3px;margin-right:.4em;vertical-align:-.1em}
+
+/* ------------------------------------------------ tabela */
+table.t{width:100%;border-collapse:collapse;font-size:clamp(12px,1.08vw,17px)}
+.t th{font-family:var(--fh);font-weight:600;text-align:right;color:var(--ink);padding:.9vh .8vw;border-bottom:2px solid var(--line)}
+.t td{text-align:right;padding:.85vh .8vw;border-bottom:1px solid rgba(255,255,255,.06);color:var(--muted);font-family:var(--fm)}
+.t th:first-child,.t td:first-child{text-align:left;font-family:var(--fb)}
+.t tr.dest td{color:var(--ink);background:rgba(45,212,191,.08)}
+.t .best{color:var(--teal);font-weight:600}
+.t .worst{color:var(--coral)}
+
+/* ------------------------------------------------ antes/depois */
+.ad{display:grid;grid-template-columns:1fr auto 1fr;gap:1vw;align-items:center}
+.ad .antes{color:var(--coral)}.ad .depois{color:var(--teal)}
+.ad .seta{font-size:clamp(20px,2.4vw,38px);color:var(--dim)}
+
+/* ------------------------------------------------ chrome */
+#barra{position:fixed;left:0;top:0;height:4px;background:linear-gradient(90deg,var(--teal),var(--violet),var(--coral));z-index:5;transition:width .5s var(--ease)}
+#hud{position:fixed;bottom:2.6vh;right:2.4vw;z-index:5;display:flex;gap:1vw;align-items:center;font-family:var(--fm);font-size:13px;color:var(--dim)}
+#hud button{background:var(--card);border:1px solid var(--line);color:var(--muted);width:38px;height:38px;border-radius:12px;cursor:pointer;font-size:16px;transition:all .2s}
+#hud button:hover{color:var(--ink);border-color:var(--teal);transform:translateY(-2px)}
+#secaoAtual{position:fixed;bottom:3.2vh;left:6vw;z-index:5;font-family:var(--fm);font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+#notas{position:fixed;left:50%;bottom:9vh;transform:translate(-50%,20px);width:min(880px,90vw);max-height:34vh;overflow:auto;z-index:6;
+  background:rgba(13,16,36,.96);border:1px solid var(--violet);border-radius:16px;padding:18px 22px;font-size:15px;line-height:1.55;color:var(--ink);
+  opacity:0;pointer-events:none;transition:all .35s var(--ease);box-shadow:0 20px 60px rgba(0,0,0,.5)}
+#notas.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+#notas h4{font-family:var(--fm);font-size:11px;letter-spacing:.14em;color:var(--violet);margin-bottom:6px}
+.notes{display:none}
+#ajuda{position:fixed;top:2.6vh;right:2.4vw;z-index:5;font-family:var(--fm);font-size:12px;color:var(--dim);opacity:.8}
+/* visão geral */
+body.geral #deck{overflow:auto;display:grid;grid-template-columns:repeat(5,1fr);gap:18px;padding:30px;align-content:start}
+body.geral .slide{position:relative;inset:auto;opacity:1;pointer-events:auto;transform:none;aspect-ratio:16/9;padding:1.4vw;border:1px solid var(--line);border-radius:12px;
+  background:var(--bg2);cursor:pointer;overflow:hidden;font-size:4px}
+body.geral .slide>*{transform:scale(.24);transform-origin:top left;width:416%;pointer-events:none}
+body.geral .slide .rv{opacity:1;transform:none;animation:none}
+body.geral .slide.ativo{outline:3px solid var(--teal)}
+body.geral #notas,body.geral #secaoAtual{display:none}
+@media (prefers-reduced-motion:reduce){.slide,.barra{transition:none}.slide.ativo .rv{animation:none;opacity:1;transform:none}body::before,body::after{animation:none}}
+</style>
+</head>
+<body>
+<div id="barra"></div>
+<div id="ajuda">← → navegar · N notas · O visão geral · F tela cheia</div>
+<div id="secaoAtual"></div>
+<div id="notas"><h4>NOTAS DO APRESENTADOR</h4><div id="notasTxt"></div></div>
+<div id="hud"><button id="ant" aria-label="Anterior">‹</button><span id="cont">1 / 1</span><button id="prox" aria-label="Próximo">›</button></div>
+
+<main id="deck">
+
+<!-- ======================================================= CAPA -->
+<section class="slide capa" data-sec="Abertura">
+  <div class="blocos" aria-hidden="true">
+    <i style="animation-delay:0s"></i><i style="animation-delay:.4s"></i><i style="animation-delay:1.1s"></i><i style="animation-delay:.2s"></i><i style="animation-delay:1.6s"></i><i style="animation-delay:.8s"></i>
+    <i style="animation-delay:1.3s"></i><i style="animation-delay:.5s"></i><i style="animation-delay:2s"></i><i style="animation-delay:.1s"></i><i style="animation-delay:1.8s"></i><i style="animation-delay:.6s"></i>
+    <i style="animation-delay:.9s"></i><i style="animation-delay:2.4s"></i><i style="animation-delay:.3s"></i><i style="animation-delay:1.5s"></i><i style="animation-delay:.7s"></i><i style="animation-delay:2.2s"></i>
+    <i style="animation-delay:1.9s"></i><i style="animation-delay:1s"></i><i style="animation-delay:2.7s"></i><i style="animation-delay:.35s"></i><i style="animation-delay:1.2s"></i><i style="animation-delay:2.9s"></i>
+  </div>
+  <div class="kicker rv">Construção de Banco de Dados · UFRJ · 2026.2 · Avaliação 2</div>
+  <h1 class="rv">Quantos blocos<br>custa uma <span class="c-teal">consulta</span>?</h1>
+  <p class="rv" style="margin-top:2.5vh;max-width:40ch">Uma bancada de teste para o <b>Gerente de Armazenamento</b>: organizações, índices, buffer e algoritmos de junção — medidos bloco a bloco.</p>
+  <div class="nomes rv"><span>Kauã Gomes de Paiva da Costa</span><span>Emanuel Cardoso</span><span>Davi Richards Nascimento</span><span>Rodrigo Melo Dias</span><span>Ramon Silva Ramirez</span><span>Matheus de Sousa Oliveira</span></div>
+  <div class="notes">Abertura (1 min). Apresentar o grupo. A pergunta do título é o fio condutor: em um SBD, o que domina o custo é mover blocos entre disco e memória. Construímos uma bancada que mede exatamente isso, para comparar configurações físicas como pede o enunciado.</div>
+</section>
+
+<!-- ======================================================= AGENDA -->
+<section class="slide" data-sec="Abertura">
+  <div class="kicker rv">Roteiro · ~40 min</div>
+  <h2 class="rv">O que vamos ver</h2>
+  <div class="grid g4">
+    <div class="card acc rv" style="--a:var(--teal)"><div class="big c-teal">01</div><h3>O problema</h3><p>por que medir blocos</p></div>
+    <div class="card acc rv" style="--a:var(--violet)"><div class="big c-violet">02</div><h3>Arquitetura</h3><p>4 camadas, disco e buffer</p></div>
+    <div class="card acc rv" style="--a:var(--sky)"><div class="big c-sky">03</div><h3>Estruturas</h3><p>Heap, B+, Hash, índices</p></div>
+    <div class="card acc rv" style="--a:var(--sun)"><div class="big c-sun">04</div><h3>Executor</h3><p>seleção, sort e junções</p></div>
+    <div class="card acc rv" style="--a:var(--pink)"><div class="big c-pink">05</div><h3>Metodologia</h3><p>base, matriz e protocolo</p></div>
+    <div class="card acc rv" style="--a:var(--coral)"><div class="big c-coral">06</div><h3>Resultados</h3><p>580 medições</p></div>
+    <div class="card acc rv" style="--a:var(--ok)"><div class="big c-ok">07</div><h3>IA &amp; review</h3><p>29 defeitos achados</p></div>
+    <div class="card acc rv" style="--a:var(--sun)"><div class="big c-sun">08</div><h3>Recomendações</h3><p>o que usar em cada carga</p></div>
+  </div>
+  <div class="notes">Mostrar o mapa da apresentação (30 s). Tempo aproximado: problema 4 min, arquitetura 7, estruturas 7, executor 5, metodologia 4, resultados 9, IA 3, conclusão 1.</div>
+</section>
+
+<!-- ======================================================= 01 PROBLEMA -->
+<section class="slide secao" data-sec="01 · O problema" style="--a:var(--teal)">
+  <div class="num rv">01</div>
+  <h1 class="rv">O problema</h1>
+  <p class="rv">Escolher a configuração física de um SBD é escolher <span class="mark">quantos blocos</span> cada consulta vai mover.</p>
+  <div class="notes">Transição para a primeira parte.</div>
+</section>
+
+<section class="slide" data-sec="01 · O problema">
+  <div class="kicker rv">A pergunta do enunciado</div>
+  <h2 class="rv">Uma decisão, quatro alavancas</h2>
+  <div class="grid g2">
+    <div class="card acc rv" style="--a:var(--teal)"><h3 class="c-teal">Organização primária</h3><p>Heap, árvore B+ ou Hash estático — como os registros ficam no arquivo.</p></div>
+    <div class="card acc rv" style="--a:var(--violet)"><h3 class="c-violet">Índices auxiliares</h3><p>Hash ou B+ secundários, UNIQUE, NOT UNIQUE, <i>clustering</i>.</p></div>
+    <div class="card acc rv" style="--a:var(--sun)"><h3 class="c-sun">Gerência do buffer</h3><p>LRU, MRU, FIFO ou Clock; áreas reservadas; toss-immediate.</p></div>
+    <div class="card acc rv" style="--a:var(--coral)"><h3 class="c-coral">Algoritmos</h3><p>Seleção A1–A6, ordenação externa, BNL, INL, sort-merge e hash join.</p></div>
+  </div>
+  <p class="rv" style="margin-top:2.5vh">Toda escolha tem custo cruzado: um índice que acelera a busca <b>encarece a manutenção e ocupa disco</b>.</p>
+  <div class="notes">O enunciado pede recomendações: qual organização, quais índices, qual configuração de buffer para cada carga. Nenhuma escolha é boa para tudo — por isso precisamos medir. Exemplo para o público: um índice secundário acelera busca pontual mas dobra o custo de inserção (vamos ver o número).</div>
+</section>
+
+<section class="slide" data-sec="01 · O problema">
+  <div class="kicker rv">Por que blocos e não segundos?</div>
+  <h2 class="rv">A métrica certa</h2>
+  <div class="grid g-21">
+    <div class="rv">
+      <ul class="lista">
+        <li>O custo de uma consulta é dominado pela <b>transferência de blocos</b> entre disco e memória (Silberschatz, cap. 15).</li>
+        <li>Tempo de relógio depende da máquina, do SO, do cache e de quem mais está rodando — <b>não é reprodutível</b>.</li>
+        <li>Blocos e seeks são <b>determinísticos</b>: a mesma configuração dá o mesmo número, sempre.</li>
+        <li>E podem ser comparados com as <b>fórmulas do livro</b> — medido × estimado.</li>
+      </ul>
+    </div>
+    <div class="card rv" style="text-align:center">
+      <p>O que registramos em cada medição</p>
+      <div style="display:grid;gap:1.2vh;margin-top:2vh">
+        <span class="pill">leituras</span><span class="pill">gravações</span><span class="pill sun">seeks</span>
+        <span class="pill violet">requisições · acertos · hit rate</span><span class="pill coral">custo estimado</span>
+      </div>
+    </div>
+  </div>
+  <div class="notes">Ponto metodológico central. Rodamos 8 experimentos em paralelo: o tempo variou muito, mas as contagens de blocos foram idênticas em todas as repetições. Isso valida a escolha da métrica. O tempo fica só como indicativo.</div>
+</section>
+
+<section class="slide" data-sec="01 · O problema">
+  <div class="kicker rv">Escala do projeto</div>
+  <h2 class="rv">O tamanho da coisa</h2>
+  <div class="grid g4">
+    <div class="card rv"><div class="big c-teal" data-conta="6">0</div><p>integrantes, cada um com seu módulo e sua IA</p></div>
+    <div class="card rv"><div class="big c-violet" data-conta="16">0</div><p>módulos (M0–M15) e uma revisão cruzada</p></div>
+    <div class="card rv"><div class="big c-sun" data-conta="927">0</div><p>testes automatizados, todos passando</p></div>
+    <div class="card rv"><div class="big c-coral" data-conta="580">0</div><p>medições validadas contra o SQLite</p></div>
+  </div>
+  <p class="rv" style="margin-top:3vh">Python 3.11 · 4 camadas · disco simulado · ~30 arquivos de código em <code>src/</code> · 8 experimentos · 121 configurações</p>
+  <div class="notes">Dar dimensão: trabalho em paralelo de 6 pessoas, cada uma usando IA. Isso exigiu um processo — contratos congelados, fakes, branches por módulo — que vamos mostrar na arquitetura.</div>
+</section>
+
+<!-- ======================================================= 02 ARQUITETURA -->
+<section class="slide secao" data-sec="02 · Arquitetura" style="--a:var(--violet)">
+  <div class="num rv">02</div>
+  <h1 class="rv">Arquitetura</h1>
+  <p class="rv">Quatro camadas, uma regra de ouro: <span class="mark">só o buffer toca o disco</span>.</p>
+  <div class="notes">Transição para a arquitetura.</div>
+</section>
+
+<section class="slide" data-sec="02 · Arquitetura">
+  <div class="kicker rv">Camadas</div>
+  <h2 class="rv">Cada camada só conversa com a de baixo</h2>
+  <div class="camadas">
+    <div class="camada rv" style="--a:var(--teal)"><div class="n">1</div><div><div class="t">Bancada de teste</div><div class="d">gerador da base · loader · runner · modelo de custo · gráficos · SQLite</div></div><div class="p">src/bench</div></div>
+    <div class="camada rv" style="--a:var(--violet)"><div class="n">2</div><div><div class="t">Monitor de execução</div><div class="d">seleção A1–A6 · sort externo · BNL · INL · SMJ · hash join · MemoryBudget</div></div><div class="p">src/executor</div></div>
+    <div class="camada rv" style="--a:var(--sky)"><div class="n">3</div><div><div class="t">Gerente de armazenamento</div><div class="d">registro · slotted page · Heap · B+ · Hash · índices · catálogo · temporários</div></div><div class="p">src/access</div></div>
+    <div class="camada rv" style="--a:var(--sun)"><div class="n">4</div><div><div class="t">Arquivos e buffer</div><div class="d">FileManager (disco simulado) · BufferManager · políticas de substituição</div></div><div class="p">src/storage</div></div>
+  </div>
+  <p class="rv legenda" style="margin-top:2vh">Verificado por teste: análise dos <code>import</code> de cada arquivo. Violar a regra quebra a suíte.</p>
+  <div class="notes">Explicar de cima para baixo. A camada 1 nunca vê blocos; a camada 4 nunca vê registros. A regra de camadas é critério de avaliação e é verificada automaticamente por tests/test_arquitetura.py. Na revisão cruzada adicionamos testes que garantem por AST que só o BufferManager chama read_block/write_block.</div>
+</section>
+
+<section class="slide" data-sec="02 · Arquitetura">
+  <div class="kicker rv">Uma execução, do começo ao fim</div>
+  <h2 class="rv">Fluxo de uma medição</h2>
+  <div class="fluxo">
+    <div class="passo rv" style="--a:var(--teal)"><div class="k">1</div><h3>Configura</h3><p>YAML do experimento + perfil → configuração imutável</p></div>
+    <div class="passo rv" style="--a:var(--violet)"><div class="k">2</div><h3>Carrega</h3><p>gera a base, monta organização e índices, atualiza o catálogo</p></div>
+    <div class="passo rv" style="--a:var(--sky)"><div class="k">3</div><h3>Aquece</h3><p>execução não medida + validação contra o SQLite</p></div>
+    <div class="passo rv" style="--a:var(--sun)"><div class="k">4</div><h3>Mede</h3><p>buffer frio, executa, consome o iterador, lê os contadores</p></div>
+    <div class="passo rv" style="--a:var(--coral)"><div class="k">5</div><h3>Compara</h3><p>custo do modelo com os parâmetros reais → CSV</p></div>
+  </div>
+  <div class="notes">Detalhar o passo 4: drop_all() esvazia o buffer (cold start) e reset_stats() zera os contadores antes de cada repetição. A carga da base e a geração ficam fora da medição. O modelo de custo é só analítico, não executa nada.</div>
+</section>
+
+<section class="slide" data-sec="02 · Arquitetura">
+  <div class="kicker rv">Camada 4a · FileManager</div>
+  <h2 class="rv">Um disco simulado, contado bloco a bloco</h2>
+  <div class="grid g-12">
+    <div class="rv">
+      <p>Um arquivo do SO por estrutura, blocos de <b>4 KB</b>:</p>
+      <div class="disco">
+        <div class="bk h">0</div><div class="bk u">1</div><div class="bk u">2</div><div class="bk l">3</div><div class="bk u">4</div><div class="bk l">5</div><div class="bk u">6</div><div class="bk e">7</div><div class="bk e">8</div>
+      </div>
+      <p class="legenda"><span class="c-violet">■</span> cabeçalho · <span class="c-teal">■</span> em uso · <span class="c-coral">■</span> lista livre · ▢ extent reservado</p>
+    </div>
+    <div class="rv">
+      <ul class="lista">
+        <li><b>Bloco 0</b> = cabeçalho: tipo, blocos alocados, cabeça da lista livre, metadados.</li>
+        <li><b>Extents</b> de 8 blocos: o arquivo cresce em grupos contíguos.</li>
+        <li><b>Lista livre encadeada</b> no próprio disco: cada bloco livre aponta para o próximo.</li>
+        <li><b>Braço global</b>: acesso a (arquivo, b) é sequencial só se o anterior foi (arquivo, b−1). Senão, <span class="c-sun">1 seek</span>.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="notes">O braço global é importante: se uma junção alterna entre dois arquivos, cada troca custa um seek, como num disco real. Um braço por arquivo esconderia isso. A reserva de extents não conta como transferência.</div>
+</section>
+
+<section class="slide" data-sec="02 · Arquitetura">
+  <div class="kicker rv">Camada 4b · BufferManager</div>
+  <h2 class="rv">O buffer pool: o único portão para o disco</h2>
+  <div class="grid g2">
+    <div class="card rv">
+      <h3>Áreas fixas (256 páginas)</h3>
+      <div class="graf" id="g-areas"></div>
+      <p class="legenda">Uma varredura de dados não expulsa páginas de índice.</p>
+    </div>
+    <div class="rv">
+      <ul class="lista">
+        <li><b>pin / unpin</b> com contador: página pinada nunca é vítima.</li>
+        <li><b>dirty bit</b>: só grava o que mudou, na expulsão.</li>
+        <li><b>Políticas</b> por área: LRU, MRU, FIFO e Clock.</li>
+        <li><b>toss-immediate</b>: a página vira a próxima vítima.</li>
+        <li>Context manager <code>with bm.page(...)</code>: todo pin tem unpin, mesmo com exceção.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="notes">A área "trabalho" é a memória M dos algoritmos de junção e ordenação. Todo teste termina com assert_no_pins(): se alguém esquecer um unpin, o teste falha. Isso pegou vários erros durante o desenvolvimento.</div>
+</section>
+
+<section class="slide" data-sec="02 · Arquitetura">
+  <div class="kicker rv">Como 6 pessoas trabalharam ao mesmo tempo</div>
+  <h2 class="rv">Contratos primeiro, depois todos em paralelo</h2>
+  <div class="grid g3">
+    <div class="card acc rv" style="--a:var(--teal)"><h3>Contratos congelados</h3><p><code>contracts.py</code> em cada camada: assinaturas fixas desde o dia 1. Mudança só por pedido formal.</p></div>
+    <div class="card acc rv" style="--a:var(--violet)"><h3>Fakes</h3><p>Implementações falsas de buffer, página, codec, tabela… Cada módulo testava contra elas até o real chegar.</p></div>
+    <div class="card acc rv" style="--a:var(--sun)"><h3>Testes de contrato</h3><p>O mesmo teste roda no fake e no real. Quando o real entra no <code>main</code>, a troca é automática.</p></div>
+  </div>
+  <div class="card rv" style="margin-top:2.5vh"><p>Protocolo por etapa: <span class="pill">ia-raw</span> commit do código bruto da IA → <span class="pill coral">fix</span> cada defeito registrado → <span class="pill sun">feat</span> entrega. As tags <code>raw-Exx</code> preservam o código original para o post-mortem.</p></div>
+  <div class="notes">Esse processo é o que tornou o projeto possível em paralelo. Também é a base do relatório de IA: o código bruto de cada etapa está preservado em tags git, e cada defeito encontrado virou uma entrada de code review.</div>
+</section>
+
+<!-- ======================================================= 03 ESTRUTURAS -->
+<section class="slide secao" data-sec="03 · Estruturas" style="--a:var(--sky)">
+  <div class="num rv">03</div>
+  <h1 class="rv">Estruturas de armazenamento</h1>
+  <p class="rv">Do byte ao índice: registros, páginas, Heap, B+ e Hash.</p>
+  <div class="notes">Transição para as estruturas.</div>
+</section>
+
+<section class="slide" data-sec="03 · Estruturas">
+  <div class="kicker rv">Registro e página</div>
+  <h2 class="rv">Slotted page: registros que se movem sem quebrar referências</h2>
+  <div class="rv">
+    <div class="pagina"><div class="pg-cab">cab</div><div class="pg-slot">slots →</div><div class="pg-livre">espaço livre</div><div class="pg-reg">reg 3</div><div class="pg-reg">reg 2</div><div class="pg-reg">reg 1</div></div>
+  </div>
+  <div class="grid g3" style="margin-top:2vh">
+    <div class="card rv"><h3 class="c-violet">Cabeçalho (8 B)</h3><p>nº de slots, início dos dados, reserva, assinatura.</p></div>
+    <div class="card rv"><h3 class="c-sky">Slots (4 B cada)</h3><p>offset + tamanho. Crescem do início. RID = (bloco, <b>slot</b>).</p></div>
+    <div class="card rv"><h3 class="c-teal">Registros</h3><p>Crescem do fim. Bitmap de nulos + parte fixa + campos variáveis.</p></div>
+  </div>
+  <p class="rv" style="margin-top:2vh">Remover libera o slot sem renumerar; compactar move os bytes mas <b>o RID continua válido</b>. Todo offset é validado contra os limites do bloco.</p>
+  <div class="notes">Blocagem não estendida: registro não atravessa bloco. Campos variáveis (varchar, listas de e-mails/telefones) usam descritor offset+tamanho. A validação de offsets é critério do enunciado — testamos com páginas corrompidas de propósito.</div>
+</section>
+
+<section class="slide" data-sec="03 · Estruturas">
+  <div class="kicker rv">Organização 1</div>
+  <h2 class="rv">Heap: sem ordem, sem cerimônia</h2>
+  <div class="grid g2">
+    <div class="rv">
+      <ul class="lista">
+        <li>Registros em qualquer bloco com espaço.</li>
+        <li><b>Mapa de espaço livre</b> em memória escolhe o bloco candidato.</li>
+        <li>Compacta a página quando a fragmentação passa de 25%.</li>
+        <li>Ótimo para varredura e manutenção; ruim para busca sem índice.</li>
+      </ul>
+    </div>
+    <div class="card acc rv" style="--a:var(--coral)">
+      <span class="pill coral">achado na revisão cruzada</span>
+      <h3>A primeira versão varria o arquivo inteiro a cada inserção</h3>
+      <div class="ad" style="margin-top:1.5vh"><div><div class="big antes" style="font-size:clamp(28px,3.6vw,56px)">201</div><p>requisições por insert com 201 blocos</p></div><div class="seta">→</div><div><div class="big depois" style="font-size:clamp(28px,3.6vw,56px)">≤ 2</div><p>depois da correção</p></div></div>
+    </div>
+  </div>
+  <div class="notes">O mapa de espaço livre existia mas nunca era consultado: cada inserção pinava todos os blocos. Carga quadrática. O resultado era correto, só o custo errado — tema recorrente que vamos retomar no bloco de IA. Também: a lista de blocos era gravada no cabeçalho e estourava com ~1000 blocos.</div>
+</section>
+
+<section class="slide" data-sec="03 · Estruturas">
+  <div class="kicker rv">Organização 2</div>
+  <h2 class="rv">Árvore B+: o fan-out vem do bloco</h2>
+  <div class="grid g-21">
+    <div class="rv">
+      <div class="arvore">
+        <div class="nivel"><div class="no raiz"><span>40</span><span class="no novo" style="border:0;padding:0"><span>75</span></span></div></div>
+        <div class="nivel"><div class="no"><span>12</span><span>27</span></div><div class="no"><span>51</span><span>63</span></div><div class="no novo"><span>88</span><span>94</span></div></div>
+        <div class="folhas-enc"><div class="no folha"><span>3</span><span>9</span></div><em>→</em><div class="no folha"><span>12</span><span>19</span></div><em>→</em><div class="no folha"><span>27</span><span>33</span></div><em>→</em><div class="no folha"><span>…</span></div><em>→</em><div class="no folha novo"><span>94</span><span>99</span></div></div>
+      </div>
+      <p class="legenda" style="text-align:center;margin-top:2vh">split na folha propaga até a raiz · folhas encadeadas para faixa</p>
+    </div>
+    <div class="rv">
+      <div class="formula">n = 1 + ⌊(B − 12) / (k + 4)⌋</div>
+      <ul class="lista">
+        <li>DRE: fan-out <b>341</b> → altura 3 para 20 mil alunos.</li>
+        <li>Ocupação mínima em <b>bytes</b> (registros variáveis).</li>
+        <li>Remoção redistribui ou funde, propagando até a raiz.</li>
+        <li><code>check_invariants()</code> valida ordem, ocupação, profundidade e encadeamento.</li>
+        <li><i>Bulk loading</i> na carga.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="notes">Com 4 KB e chave inteira, cabem 341 ponteiros por nó: três níveis bastam para 20 mil registros — por isso a busca por igualdade custa 3 blocos. Os testes rodam sequências aleatórias com bloco de 512 B para forçar árvores profundas e checam as invariantes a cada operação.</div>
+</section>
+
+<section class="slide" data-sec="03 · Estruturas">
+  <div class="kicker rv">Organização 3</div>
+  <h2 class="rv">Hash estático: um bloco, se tudo der certo</h2>
+  <div class="grid g2">
+    <div class="rv">
+      <div class="formula">n<sub>B</sub> = ⌈ n<sub>r</sub> / (f<sub>r</sub> · 0,8) ⌉</div>
+      <ul class="lista">
+        <li>Função <b>FNV-1a 64 bits</b>: determinística entre execuções.</li>
+        <li>Overflow encadeado; ponteiro na área reservada da página.</li>
+        <li>Busca <b>e</b> remoção percorrem a cadeia inteira.</li>
+        <li>Funções "soma" e "degenerada" para testar o pior caso.</li>
+      </ul>
+    </div>
+    <div class="card rv">
+      <h3>Buckets e cadeias</h3>
+      <div class="buckets">
+        <div class="bucket"><span class="id">b0</span><div class="bk">DRE 12</div></div>
+        <div class="bucket"><span class="id">b1</span><div class="bk">DRE 7</div><span class="lig">→</span><div class="bk of">overflow</div></div>
+        <div class="bucket"><span class="id">b2</span><div class="bk">DRE 31</div></div>
+        <div class="bucket"><span class="id">b3</span><div class="bk">DRE 5</div><span class="lig">→</span><div class="bk of">overflow</div><span class="lig">→</span><div class="bk of">overflow</div></div>
+      </div>
+      <p class="legenda">Inscrição/DRE: 767 buckets, 0,34 bloco de overflow por bucket em média.</p>
+    </div>
+  </div>
+  <div class="notes">O fator de carga 0,8 com estimativa pelo tamanho máximo do registro leva a 2.500 buckets para 20 mil alunos — 8 registros por bucket. É o preço da folga: menos overflow, mais blocos. Testamos com uma função degenerada que joga tudo no bucket 0 para garantir que a cadeia inteira é percorrida.</div>
+</section>
+
+<section class="slide" data-sec="03 · Estruturas">
+  <div class="kicker rv">Índices secundários</div>
+  <h2 class="rv">As 9 combinações do enunciado</h2>
+  <table class="t rv">
+    <tr><th>Organização</th><th style="text-align:left">Caminho auxiliar</th><th style="text-align:left">Campo</th></tr>
+    <tr><td>Heap</td><td style="text-align:left">sem índice · Hash secundário UNIQUE · B+ secundária NOT UNIQUE</td><td style="text-align:left">— · CPF · cod_curso</td></tr>
+    <tr><td>B+</td><td style="text-align:left">primária UNIQUE · NOT UNIQUE · B+ secundária <i>clustering</i></td><td style="text-align:left">DRE · cod_curso · cod_curso</td></tr>
+    <tr><td>Hash</td><td style="text-align:left">primário UNIQUE · NOT UNIQUE · B+ secundária <i>clustering</i></td><td style="text-align:left">DRE · cod_curso · cod_curso</td></tr>
+  </table>
+  <div class="grid g2" style="margin-top:2.5vh">
+    <div class="card acc rv" style="--a:var(--violet)"><h3>Sobre B+: chave lógica, não RID</h3><p>Em split os registros mudam de bloco (SKS 14.4.2). O índice guarda (valor, chave primária) e desce na árvore primária.</p></div>
+    <div class="card acc rv" style="--a:var(--teal)"><h3>Referência única na folha</h3><p>Chave com 1 só referência guarda o RID na própria folha. Antes, cada chave ganhava uma página inteira.</p></div>
+  </div>
+  <div class="notes">O registry monta exatamente a tabela 4.2. A segunda caixa é uma correção da revisão cruzada: para um campo quase único como CR, cada chave tinha sua própria página de referências, e a seleção A6 lia o dobro de blocos. Vamos ver o efeito nos resultados.</div>
+</section>
+
+<!-- ======================================================= 04 EXECUTOR -->
+<section class="slide secao" data-sec="04 · Executor" style="--a:var(--sun)">
+  <div class="num rv">04</div>
+  <h1 class="rv">O executor</h1>
+  <p class="rv">Seleção, ordenação e junções — todas com <span class="mark">M páginas</span> de memória, nem uma a mais.</p>
+  <div class="notes">Transição para o executor.</div>
+</section>
+
+<section class="slide" data-sec="04 · Executor">
+  <div class="kicker rv">Seleção</div>
+  <h2 class="rv">Caminhos de acesso explícitos</h2>
+  <div class="grid g3">
+    <div class="card rv"><span class="pill">A1</span><h3>Varredura linear</h3><p>lê todos os blocos; ou para no 1º casamento se a chave é única.</p></div>
+    <div class="card rv"><span class="pill violet">A2 · A3</span><h3>B+ primária, igualdade</h3><p>desce a árvore: altura + folha.</p></div>
+    <div class="card rv"><span class="pill violet">A4</span><h3>Índice secundário, igualdade</h3><p>sonda o índice e lê o registro.</p></div>
+    <div class="card rv"><span class="pill sun">A5</span><h3>B+ primária, faixa</h3><p>desce até a 1ª folha e segue o encadeamento.</p></div>
+    <div class="card rv"><span class="pill coral">A6</span><h3>B+ secundária, faixa</h3><p>um bloco de dados por registro (pior caso).</p></div>
+    <div class="card rv"><span class="pill">HASH</span><h3>Hash primário / secundário</h3><p>só igualdade; faixa é rejeitada.</p></div>
+  </div>
+  <p class="rv legenda" style="margin-top:2vh">Sem otimizador: o caminho é escolhido pelo experimento. Combinação inválida → erro, nunca fallback silencioso.</p>
+  <div class="notes">Decidimos não ter otimizador para isolar o efeito de cada método de acesso. Se pedirem A5 numa organização sem ordem, o sistema recusa em vez de fazer varredura escondida — isso garante que o número medido é do caminho pedido.</div>
+</section>
+
+<section class="slide" data-sec="04 · Executor">
+  <div class="kicker rv">Ordenação externa · SKS 15.4</div>
+  <h2 class="rv">Runs + intercalação em M páginas</h2>
+  <div class="fluxo">
+    <div class="passo rv" style="--a:var(--teal)"><div class="k">1</div><h3>Gerar runs</h3><p>lê M−1 páginas, ordena em memória, grava um run temporário.</p></div>
+    <div class="passo rv" style="--a:var(--violet)"><div class="k">2</div><h3>Intercalar</h3><p>junta ⌊M/b<sub>b</sub>⌋ − 1 runs por passada, com 1 buffer de saída.</p></div>
+    <div class="passo rv" style="--a:var(--sun)"><div class="k">3</div><h3>Repetir</h3><p>até sobrar um único run ordenado.</p></div>
+  </div>
+  <div class="card acc rv" style="--a:var(--coral);margin-top:3vh">
+    <span class="pill coral">defeito do código da IA</span>
+    <p>O merge pinava os buffers de entrada como rascunho e sobrava 1 página para ler e gravar: <b class="c-coral">1.359</b> transferências com M = 3. Corrigido: <b class="c-teal">798</b> — o livro prevê 816.</p>
+  </div>
+  <div class="notes">A ordenação é base do sort-merge join. O exemplo de defeito é do POST_MORTEM: o código da IA estava "certo" mas fazia thrashing. A comparação com a fórmula do livro foi o que revelou o problema.</div>
+</section>
+
+<section class="slide" data-sec="04 · Executor">
+  <div class="kicker rv">Junções · SKS 15.5</div>
+  <h2 class="rv">Quatro algoritmos, quatro apostas</h2>
+  <div class="grid g2">
+    <div class="card acc rv" style="--a:var(--teal)"><h3 class="c-teal">Block nested-loop</h3><p>M−2 páginas da externa; a interna é relida uma vez por lote.</p><div class="formula" style="font-size:clamp(13px,1.3vw,20px)">b<sub>r</sub> + ⌈b<sub>r</sub>/(M−2)⌉ · b<sub>s</sub></div></div>
+    <div class="card acc rv" style="--a:var(--violet)"><h3 class="c-violet">Indexed nested-loop</h3><p>para cada tupla da externa, sonda o índice da interna.</p><div class="formula" style="font-size:clamp(13px,1.3vw,20px)">b<sub>r</sub> + n<sub>r</sub> · c</div></div>
+    <div class="card acc rv" style="--a:var(--sun)"><h3 class="c-sun">Sort-merge join</h3><p>ordena (ou aproveita a B+), depois intercala.</p><div class="formula" style="font-size:clamp(13px,1.3vw,20px)">b<sub>r</sub> + b<sub>s</sub> + ordenação</div></div>
+    <div class="card acc rv" style="--a:var(--coral)"><h3 class="c-coral">Partition-hash join</h3><p>particiona as duas, constrói hash da menor partição.</p><div class="formula" style="font-size:clamp(13px,1.3vw,20px)">3(b<sub>r</sub> + b<sub>s</sub>) + 4n<sub>h</sub></div></div>
+  </div>
+  <div class="notes">Lembrar a intuição de cada um: BNL é ótimo quando a menor relação cabe na memória; INL depende de índice e de o buffer segurar a árvore; SMJ brilha quando os dados já estão ordenados; hash join é bom para grande-grande sem ordem — na teoria. Vamos ver o que a prática disse.</div>
+</section>
+
+<section class="slide" data-sec="04 · Executor">
+  <div class="kicker rv">A regra que ninguém pode furar</div>
+  <h2 class="rv">MemoryBudget: M páginas, contadas</h2>
+  <div class="grid g-12">
+    <div class="card rv" style="text-align:center">
+      <div class="big c-sun">M</div>
+      <p>páginas da área <b>trabalho</b> por operador</p>
+    </div>
+    <div class="rv">
+      <ul class="lista">
+        <li>Todo operador reserva páginas e tuplas num <code>MemoryBudget</code>.</li>
+        <li>Passou de M → <code>MemoryBudgetError</code>. Proibido acumular em <code>list</code>/<code>dict</code> além do que cabe.</li>
+        <li>SMJ: o grupo de chaves iguais fica nas M−2 páginas; se não couber, vai para disco e vira BNL por lotes.</li>
+        <li>Páginas de rascunho: <b>zero transferências</b>, como supõe o modelo do livro.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="notes">Critério de avaliação: junções não podem usar estruturas da linguagem maiores que o buffer. O MemoryBudget torna isso verificável. O detalhe do rascunho foi uma correção da revisão: liberar e reusar uma página de rascunho gerava 2 I/Os de disco, o que inflava BNL, sort, SMJ e hash.</div>
+</section>
+
+<!-- ======================================================= 05 METODOLOGIA -->
+<section class="slide secao" data-sec="05 · Metodologia" style="--a:var(--pink)">
+  <div class="num rv">05</div>
+  <h1 class="rv">Base e metodologia</h1>
+  <p class="rv">Uma universidade sintética, oito experimentos e um <span class="mark">juiz externo</span>: o SQLite.</p>
+  <div class="notes">Transição para a metodologia.</div>
+</section>
+
+<section class="slide" data-sec="05 · Metodologia">
+  <div class="kicker rv">A base</div>
+  <h2 class="rv">Uma universidade com 150 mil registros</h2>
+  <div class="graf rv" id="g-volumes"></div>
+  <div class="grid g3" style="margin-top:2.5vh">
+    <div class="card rv"><h3>Relações mestre-detalhe</h3><p>Curso → Disciplina → Turma; Aluno → Inscrição; Aluno ↔ Detalhes (CPF).</p></div>
+    <div class="card rv"><h3>Campos variados</h3><p>inteiros, floats, datas, char, varchar, listas (e-mails, telefones), nulos.</p></div>
+    <div class="card rv"><h3>Gerador determinístico</h3><p>semente 42, permutações afins; CR com limiares de 1% e 50%.</p></div>
+  </div>
+  <div class="notes">Perfil completo. O gerador não precisa materializar a população: usa permutações afins para emitir chaves e ordem. Consequência que aparece nos resultados: o Heap não fica em ordem de DRE — DREs consecutivos caem a 2.501 posições de distância.</div>
+</section>
+
+<section class="slide" data-sec="05 · Metodologia">
+  <div class="kicker rv">A matriz</div>
+  <h2 class="rv">8 experimentos · 121 configurações · 580 medições</h2>
+  <div class="grid g4">
+    <div class="card rv"><span class="pill">sel_igualdade</span><p>6 caminhos para buscar 1 DRE</p></div>
+    <div class="card rv"><span class="pill">sel_faixa</span><p>CR e DRE a 1% e 50%</p></div>
+    <div class="card rv"><span class="pill violet">join_natural</span><p>57 cenários: 3 tamanhos × casos a–e × 4 algoritmos</p></div>
+    <div class="card rv"><span class="pill violet">join_unique</span><p>Aluno ⋈ Detalhes por CPF</p></div>
+    <div class="card rv"><span class="pill violet">join_nonunique</span><p>Turma ⋈ Aluno por professor</p></div>
+    <div class="card rv"><span class="pill sun">politicas_buffer</span><p>LRU · MRU · FIFO · Clock</p></div>
+    <div class="card rv"><span class="pill coral">manutencao</span><p>remove 5% e reinsere</p></div>
+    <div class="card rv"><span class="pill coral">block_size</span><p>2 KB · 4 KB · 8 KB</p></div>
+  </div>
+  <div class="notes">Casos da junção mestre-detalhe: (a) Heap sem índice dos dois lados; (b) B+ primária no mestre; (c) B+ nos dois, ordenados pela chave; (d) e (e) com índices secundários. Três regimes de tamanho: menor-menor (Curso-Disciplina), menor-maior (Curso-Aluno) e maior-maior (Aluno-Inscrição).</div>
+</section>
+
+<section class="slide" data-sec="05 · Metodologia">
+  <div class="kicker rv">Protocolo</div>
+  <h2 class="rv">Como garantimos que o número é confiável</h2>
+  <div class="grid g2">
+    <div class="card acc rv" style="--a:var(--teal)"><h3>Buffer frio</h3><p><code>drop_all()</code> + <code>reset_stats()</code> antes de cada repetição.</p></div>
+    <div class="card acc rv" style="--a:var(--violet)"><h3>3 a 7 repetições</h3><p>até o coeficiente de variação ficar abaixo de 5%. Blocos e seeks: <b>idênticos</b> em todas.</p></div>
+    <div class="card acc rv" style="--a:var(--sun)"><h3>Juiz externo</h3><p>cada resultado conferido no SQLite: cardinalidade + checksum. <b class="c-ok">580 / 580</b>.</p></div>
+    <div class="card acc rv" style="--a:var(--coral)"><h3>Medido × estimado</h3><p>fórmula do livro com os parâmetros reais do catálogo, lado a lado com a medida.</p></div>
+  </div>
+  <p class="rv legenda" style="margin-top:2vh">Reprodução: <code>python -m src.bench.runner --perfil completo --exp todos</code></p>
+  <div class="notes">O SQLite garante que o resultado está certo; o modelo de custo diz se o custo faz sentido. Os dois juntos são o que permitiu achar os defeitos mais sutis — que dão o resultado certo com o custo errado.</div>
+</section>
+
+<!-- ======================================================= 06 RESULTADOS -->
+<section class="slide secao" data-sec="06 · Resultados" style="--a:var(--coral)">
+  <div class="num rv">06</div>
+  <h1 class="rv">Resultados</h1>
+  <p class="rv">O que 580 medições dizem — e onde o livro <span class="mark">acerta e erra</span>.</p>
+  <div class="notes">Transição para os resultados — o miolo da apresentação.</div>
+</section>
+
+<section class="slide" data-sec="06 · Resultados">
+  <div class="kicker rv">Seleção por igualdade · Aluno (1.022 blocos)</div>
+  <h2 class="rv">Achar 1 aluno: de 1.022 blocos a 1</h2>
+  <div class="legenda-g rv"><span><i style="background:var(--coral)"></i>medido</span><span><i style="background:rgba(167,139,250,.55)"></i>estimado</span><span>escala log</span></div>
+  <div class="graf rv" id="g-igual"></div>
+  <p class="rv" style="margin-top:2vh">Hash primário: <b>1 bloco</b>. A varredura "parando na chave" mede 163, não 511: o aluno buscado está no bloco ~163.</p>
+  <div class="notes">O modelo usa o caso médio br/2 = 511 para a varredura que para no primeiro casamento. Medimos 163 porque, pela permutação do gerador, o DRE do meio da faixa está na posição física 3.183 de 20.000. Todos os outros caminhos batem exatamente com o livro.</div>
+</section>
+
+<section class="slide" data-sec="06 · Resultados">
+  <div class="kicker rv">Seleção por faixa em CR</div>
+  <h2 class="rv">Índice secundário: herói a 1%, vilão a 50%</h2>
+  <div class="legenda-g rv"><span><i style="background:#5a63a8"></i>varredura (Heap)</span><span><i style="background:var(--teal)"></i>B+ primária (A5)</span><span><i style="background:var(--coral)"></i>B+ secundária (A6)</span><span>escala log</span></div>
+  <div class="grid g2">
+    <div class="rv"><h3>1% (200 alunos)</h3><div class="graf" id="g-faixa1"></div></div>
+    <div class="rv"><h3>50% (10.000 alunos)</h3><div class="graf" id="g-faixa50"></div></div>
+  </div>
+  <p class="rv" style="margin-top:2vh">O secundário paga <b>1 bloco por registro</b>. Ponto de equilíbrio teórico: <span class="mark">1.022 / 20.000 ≈ 5%</span>. Acima disso, varrer é melhor.</p>
+  <div class="notes">A5 (B+ primária no campo) ganha nas duas. A6 (Heap + B+ secundária) é ótimo a 1% mas lê 10 vezes mais que a varredura a 50%. Antes da correção do índice, o A6 media o dobro (402 e 20 mil) — uma página de referências por chave.</div>
+</section>
+
+<section class="slide" data-sec="06 · Resultados">
+  <div class="kicker rv">Junção grande ⋈ grande · Aluno (1.022) ⋈ Inscrição (715) · M = 128</div>
+  <h2 class="rv">O vencedor depende da ordem dos dados</h2>
+  <div class="legenda-g rv"><span><i style="background:var(--teal)"></i>BNL</span><span><i style="background:var(--sun)"></i>SMJ</span><span><i style="background:var(--coral)"></i>Hash</span></div>
+  <div class="graf rv" id="g-gg"></div>
+  <p class="rv" style="margin-top:2vh">Caso a (sem ordem): <b class="c-teal">BNL 6.847</b>. Caso c (ambas ordenadas): <b class="c-sun">SMJ 2.439</b> = b<sub>r</sub> + b<sub>s</sub>, sem ordenar nada.</p>
+  <div class="notes">BNL bate o livro com menos de 2% de erro: 715 + ⌈715/126⌉·1022 = 6.847. SMJ fica a no máximo 4% do modelo — antes da revisão chegava a 36 vezes! O hash join mede bem acima do modelo; já explico por quê.</div>
+</section>
+
+<section class="slide" data-sec="06 · Resultados">
+  <div class="kicker rv">Junção pequena ⋈ grande e o INL</div>
+  <h2 class="rv">Quando a menor cabe na memória, BNL é imbatível</h2>
+  <div class="grid g2">
+    <div class="rv"><h3>Curso (3) ⋈ Aluno (1.022), caso a</h3><div class="graf" id="g-pg"></div></div>
+    <div class="rv"><h3>INL: Inscrição ⋈ Aluno</h3><div class="graf" id="g-inl"></div><p class="legenda">O livro assume buffer frio a cada sonda (pior caso).</p></div>
+  </div>
+  <div class="notes">Com 3 blocos de Curso na memória, BNL lê cada relação uma vez: 1.025. O INL mede muito abaixo do pior caso do livro porque o buffer segura a raiz e os níveis superiores do índice. No caso c a externa vem ordenada pela mesma chave e sondas consecutivas caem na mesma folha: 2.445 contra 100.721.</div>
+</section>
+
+<section class="slide" data-sec="06 · Resultados">
+  <div class="kicker rv">Além das transferências</div>
+  <h2 class="rv">Seeks e buffer contam outra história</h2>
+  <table class="t rv">
+    <tr><th>Operação</th><th>leituras</th><th>gravações</th><th>seeks</th><th>seeks est.</th><th>hit rate</th></tr>
+    <tr class="dest"><td>BNL, caso a</td><td>6.847</td><td>0</td><td class="best">12</td><td>12</td><td>0,00</td></tr>
+    <tr><td>SMJ, caso c (ordenadas)</td><td>2.439</td><td>0</td><td>2.273</td><td>2.453</td><td>0,00</td></tr>
+    <tr><td>Hash join, caso a</td><td>8.077</td><td>6.640</td><td class="worst">10.433</td><td>3.486</td><td>0,98</td></tr>
+    <tr><td>INL, B+ primária</td><td>100.721</td><td>0</td><td>100.721</td><td>300.715</td><td>0,75</td></tr>
+    <tr><td>INL, externa ordenada</td><td>2.445</td><td>0</td><td>2.277</td><td>301.145</td><td class="best">0,99</td></tr>
+    <tr><td>INL, hash secundário</td><td>137.446</td><td>0</td><td>137.446</td><td>200.715</td><td class="worst">0,32</td></tr>
+  </table>
+  <p class="rv" style="margin-top:2vh">BNL: <b>12 seeks</b> para 6.847 blocos — tudo sequencial. Hash join: <b>3×</b> os seeks previstos, alternando entre arquivos de partição.</p>
+  <div class="notes">Num disco real, seek é muito mais caro que transferência sequencial. Com esse critério, BNL fica ainda melhor. O hit rate explica o INL: 0,99 com externa ordenada, 0,32 com hash secundário (buckets dispersos, quase sem reaproveitamento).</div>
+</section>
+
+<section class="slide" data-sec="06 · Resultados">
+  <div class="kicker rv">Políticas de substituição</div>
+  <h2 class="rv">MRU ganha onde há reuso cíclico</h2>
+  <table class="t rv">
+    <tr><th>Operação</th><th>LRU</th><th>MRU</th><th>FIFO</th><th>CLOCK</th></tr>
+    <tr><td>BNL Aluno ⋈ Inscrição</td><td>6.847</td><td>6.847</td><td>6.847</td><td>6.847</td></tr>
+    <tr><td>INL Inscrição ⋈ B+(DRE)</td><td>100.721</td><td class="best">97.464</td><td>100.721</td><td>100.721</td></tr>
+    <tr><td>A6 sobre CR, 50%</td><td>10.048</td><td class="best">9.545</td><td>10.048</td><td>10.048</td></tr>
+  </table>
+  <div class="grid g2" style="margin-top:3vh">
+    <div class="card rv"><div class="big c-teal">−3,2%</div><p>MRU no INL</p></div>
+    <div class="card rv"><div class="big c-teal">−5,0%</div><p>MRU no A6 a 50%</p></div>
+  </div>
+  <div class="notes">No BNL cada leitura é única dentro da passada, então a política não importa. Onde há reuso em padrão cíclico maior que o buffer, MRU é melhor — exatamente o que o livro prevê na seção 13.5.2. LRU, FIFO e Clock empatam nesses padrões.</div>
+</section>
+
+<section class="slide" data-sec="06 · Resultados">
+  <div class="kicker rv">Tamanho do bloco e manutenção</div>
+  <h2 class="rv">Bloco maior, junção muito mais barata</h2>
+  <div class="grid g2">
+    <div class="rv"><h3>BNL Aluno ⋈ Inscrição, M = 10</h3><div class="graf" id="g-bloco"></div><p class="legenda">Cai com o quadrado do nº de blocos: ÷4,2 e ÷4,5.</p></div>
+    <div class="rv"><h3>Remover 5% e reinserir</h3><div class="graf" id="g-manut"></div><p class="legenda">Dois índices secundários mais que dobram o custo.</p></div>
+  </div>
+  <div class="notes">Ressalva honesta: M é fixo em páginas, então com bloco de 8 KB a memória em bytes também dobra. Mesmo assim o efeito é forte. Na manutenção, as gravações passam de 1.990 para 4.545 com os dois índices — o lado escuro dos índices secundários.</div>
+</section>
+
+<section class="slide" data-sec="06 · Resultados">
+  <div class="kicker rv">Medido × estimado</div>
+  <h2 class="rv">Onde o livro acerta — e onde não</h2>
+  <div class="grid g2">
+    <div class="card acc rv" style="--a:var(--ok)"><h3 class="c-ok">Bate (≤ 4%)</h3><ul class="lista"><li>Varredura, A2, A5, A6 sobre CR</li><li>BNL em todos os casos (&lt; 2%)</li><li>SMJ nas junções naturais</li></ul></div>
+    <div class="card acc rv" style="--a:var(--sun)"><h3 class="c-sun">Abaixo do modelo</h3><ul class="lista"><li>INL: buffer segura o índice</li><li>A6 sobre DRE: registros concentrados em ~90 blocos</li></ul></div>
+    <div class="card acc rv" style="--a:var(--coral)"><h3 class="c-coral">Acima do modelo</h3><ul class="lista"><li>Hash join 1,1× a 4,6×: particiona mesmo quando cabe na memória</li><li>Teste "a partição cabe?" conservador</li></ul></div>
+    <div class="card acc rv" style="--a:var(--violet)"><h3 class="c-violet">Lição</h3><p>O modelo é um <b>pior caso sem buffer</b>. As diferenças são explicáveis — e cada uma ensina algo sobre o sistema.</p></div>
+  </div>
+  <div class="notes">Fechamento dos resultados. Toda divergência tem uma causa identificada. A do hash join é uma limitação da nossa implementação, e por isso nossa recomendação sobre ele vale só para esta bancada.</div>
+</section>
+
+<!-- ======================================================= 07 IA -->
+<section class="slide secao" data-sec="07 · IA &amp; code review" style="--a:var(--ok)">
+  <div class="num rv">07</div>
+  <h1 class="rv">IA e code review</h1>
+  <p class="rv">A IA escreveu o código. Nós escrevemos os testes que provaram onde ela errou.</p>
+  <div class="notes">Transição para a parte de IA — principal critério de autoria do enunciado.</div>
+</section>
+
+<section class="slide" data-sec="07 · IA &amp; code review">
+  <div class="kicker rv">O que encontramos</div>
+  <h2 class="rv">45 achados no código gerado por IA</h2>
+  <div class="grid g-12">
+    <div class="rv">
+      <div class="card" style="text-align:center"><div class="big c-coral" data-conta="29">0</div><p>defeitos no código de produção</p></div>
+      <div class="card" style="text-align:center;margin-top:2vh"><div class="big c-violet" data-conta="16">0</div><p>defeitos nos testes</p></div>
+    </div>
+    <div class="rv"><h3>Defeitos de código por categoria (§7.1)</h3><div class="graf" id="g-cat"></div></div>
+  </div>
+  <div class="notes">Revisão cruzada: cada pessoa revisou o módulo de outra, item a item do checklist 7.1, escrevendo um teste que detectaria cada problema. Eficiência domina: a IA tende a escrever código correto mas ingênuo — varreduras escondidas, cópias desnecessárias, O(n²).</div>
+</section>
+
+<section class="slide" data-sec="07 · IA &amp; code review">
+  <div class="kicker rv">O padrão mais perigoso</div>
+  <h2 class="rv">Resultado certo, <span class="c-coral">custo errado</span></h2>
+  <table class="t rv">
+    <tr><th>Defeito</th><th>antes</th><th>depois</th></tr>
+    <tr><td>Heap pinava todos os blocos a cada insert</td><td class="worst">201 req.</td><td class="best">≤ 2</td></tr>
+    <tr><td>SMJ relia o grupo de s para cada tupla de r</td><td class="worst">até 36×</td><td class="best">≤ 4%</td></tr>
+    <tr><td>Índice secundário: 1 página por chave (A6 a 50%)</td><td class="worst">20.047</td><td class="best">10.047</td></tr>
+    <tr><td>Página de rascunho gravava no disco (BNL M=6)</td><td class="worst">38</td><td class="best">36 = livro</td></tr>
+    <tr><td>Prefetch expulsava o que acabara de ler</td><td class="worst">9–12 leituras</td><td class="best">6</td></tr>
+  </table>
+  <p class="rv" style="margin-top:2.5vh">Nenhum desses aparece comparando com o SQLite. <span class="mark">Só a comparação medido × estimado os denuncia.</span></p>
+  <div class="notes">Essa é a principal lição do projeto. Todos esses defeitos passavam em todos os testes de correção. Cada um foi reproduzido por um teste xfail-strict, corrigido, e o teste virou teste normal. O histórico git é a evidência para o POST_MORTEM.</div>
+</section>
+
+<section class="slide" data-sec="07 · IA &amp; code review">
+  <div class="kicker rv">O que aprendemos usando IA</div>
+  <h2 class="rv">Lições</h2>
+  <div class="grid g2">
+    <div class="card acc rv" style="--a:var(--teal)"><h3>Contratos domam a IA</h3><p>Com interfaces congeladas e testes de contrato, o código gerado encaixa — ou falha cedo.</p></div>
+    <div class="card acc rv" style="--a:var(--violet)"><h3>Guarde o código bruto</h3><p>Tags <code>raw-Exx</code> antes de qualquer correção: sem elas não há post-mortem honesto.</p></div>
+    <div class="card acc rv" style="--a:var(--sun)"><h3>Teste o custo, não só o resultado</h3><p>Espiões de I/O e o modelo do livro pegaram o que testes de correção não pegam.</p></div>
+    <div class="card acc rv" style="--a:var(--coral)"><h3>Desconfie do "funciona"</h3><p>A IA escreve código plausível. Plausível não é eficiente — nem sempre é correto.</p></div>
+  </div>
+  <div class="notes">Fechar a parte de IA. Ponto para o professor: o relatório de IA e o POST_MORTEM.md trazem os prompts, os fragmentos brutos, a justificativa de cada refatoração e a evidência de estresse.</div>
+</section>
+
+<!-- ======================================================= 08 CONCLUSÃO -->
+<section class="slide" data-sec="08 · Recomendações">
+  <div class="kicker rv">08 · Recomendações</div>
+  <h2 class="rv">O que usar em cada carga</h2>
+  <div class="grid g3">
+    <div class="card acc rv" style="--a:var(--teal)"><span class="pill">igualdade</span><h3>Hash primário</h3><p>1 bloco. Senão hash secundário (2) ou B+ (3).</p></div>
+    <div class="card acc rv" style="--a:var(--violet)"><span class="pill violet">faixa</span><h3>B+ primária no campo</h3><p>16 a 1%, 678 a 50%. Secundário só abaixo de ~5%.</p></div>
+    <div class="card acc rv" style="--a:var(--sky)"><span class="pill">organização geral</span><h3>B+ no campo mais usado</h3><p>atende igualdade, faixa e SMJ sem ordenar.</p></div>
+    <div class="card acc rv" style="--a:var(--sun)"><span class="pill sun">junção, menor cabe</span><h3>BNL</h3><p>lê cada relação uma vez, quase sem seeks.</p></div>
+    <div class="card acc rv" style="--a:var(--coral)"><span class="pill coral">junção, dados ordenados</span><h3>SMJ</h3><p>b<sub>r</sub> + b<sub>s</sub>: 2.439 no grande ⋈ grande.</p></div>
+    <div class="card acc rv" style="--a:var(--pink)"><span class="pill coral">buffer</span><h3>MRU</h3><p>para sondas e varreduras maiores que o buffer.</p></div>
+  </div>
+  <div class="notes">A tabela completa está no relatório técnico, seção 6. Reforçar a ressalva: as recomendações valem para as configurações e a distribuição de dados medidas. Índices secundários: só para consultas muito seletivas, porque dobram o custo de manutenção.</div>
+</section>
+
+<section class="slide capa" data-sec="Encerramento">
+  <div class="kicker rv">Obrigado</div>
+  <h1 class="rv">Perguntas?</h1>
+  <p class="rv" style="margin-top:2.5vh;max-width:46ch">Código, resultados, relatório técnico, relatório de IA e POST_MORTEM em<br><code>github.com/Kauagpaiva/banco-de-dados</code></p>
+  <div class="grid g3 rv" style="margin-top:5vh;max-width:70vw;flex:none">
+    <div class="card" style="text-align:center"><div class="big c-teal" style="font-size:clamp(30px,4vw,60px)">580/580</div><p>validadas no SQLite</p></div>
+    <div class="card" style="text-align:center"><div class="big c-sun" style="font-size:clamp(30px,4vw,60px)">927</div><p>testes passando</p></div>
+    <div class="card" style="text-align:center"><div class="big c-coral" style="font-size:clamp(30px,4vw,60px)">29</div><p>defeitos da IA corrigidos</p></div>
+  </div>
+  <div class="notes">Encerrar e abrir para perguntas. Perguntas prováveis: por que o hash join ficou acima do modelo (particionamento conservador); por que não há otimizador (isolar o efeito do método de acesso); como garantimos reprodutibilidade (contagens determinísticas, semente fixa, SQLite).</div>
+</section>
+
+</main>
+
+<script>
+(() => {
+  const slides = [...document.querySelectorAll('.slide')];
+  const barra = document.getElementById('barra'), cont = document.getElementById('cont');
+  const secao = document.getElementById('secaoAtual'), notas = document.getElementById('notas'), notasTxt = document.getElementById('notasTxt');
+  let atual = 0;
+
+  /* ------------------------------------------------ gráficos de barras */
+  const fmt = n => n.toLocaleString('pt-BR');
+  function grafico(id, linhas, opt = {}) {
+    const el = document.getElementById(id); if (!el) return;
+    const vals = linhas.flatMap(l => l.v.map(x => x[0]));
+    const max = Math.max(...vals), log = opt.log;
+    const esc = x => log ? Math.log10(Math.max(x, 1) + 1) / Math.log10(max + 1) : x / max;
+    el.innerHTML = linhas.map(l => `<div class="linha-g"><div class="rot">${l.r}</div><div class="barras">` +
+      l.v.map(([x, cls, txt]) => `<div class="barra ${cls}" data-w="${Math.max(esc(x) * (opt.lim || 78), .4)}"><span>${txt ?? fmt(x)}</span></div>`).join('') +
+      `</div></div>`).join('');
+  }
+  grafico('g-areas', [{r:'dados',v:[[120,'alt']]},{r:'índice',v:[[64,'m']]},{r:'trabalho (M)',v:[[64,'e']]},{r:'catálogo',v:[[8,'m']]}]);
+  grafico('g-volumes', [{r:'Inscrição',v:[[100000,'m']]},{r:'Aluno',v:[[20000,'alt']]},{r:'Detalhes',v:[[20000,'alt']]},{r:'Turma',v:[[8000,'e']]},{r:'Disciplina',v:[[2000,'e']]},{r:'Curso',v:[[50,'e']]}], {log:true});
+  grafico('g-igual', [
+    {r:'A1 varredura',v:[[1022,'m'],[1022,'e']]},{r:'A1 para na chave',v:[[163,'m'],[511,'e']]},
+    {r:'A2 B+ primária',v:[[3,'m'],[3,'e']]},{r:'Hash primário',v:[[1,'m'],[1,'e']]},
+    {r:'Hash secundário',v:[[2,'m'],[2.5,'e','2,5']]},{r:'A4 B+ secundária',v:[[3,'m'],[3,'e']]}], {log:true});
+  grafico('g-faixa1', [{r:'A1 varredura',v:[[1022,'n']]},{r:'A5 B+ primária',v:[[16,'alt']]},{r:'A6 secundária',v:[[202,'m']]}], {log:true, lim:70});
+  grafico('g-faixa50', [{r:'A1 varredura',v:[[1022,'n']]},{r:'A5 B+ primária',v:[[678,'alt']]},{r:'A6 secundária',v:[[10047,'m']]}], {log:true, lim:70});
+  const C = (x,c) => [x, c];
+  grafico('g-gg', [
+    {r:'a · sem ordem',v:[C(6847,'alt'),[8995,'sun'],[14717,'m']]},
+    {r:'b · uma ordenada',v:[C(8527,'alt'),[5004,'sun'],[13172,'m']]},
+    {r:'c · ambas ordenadas',v:[C(14157,'alt'),[2439,'sun'],[13594,'m']]}]);
+  grafico('g-pg', [{r:'BNL',v:[[1025,'alt']]},{r:'Hash',v:[[3869,'m']]},{r:'SMJ',v:[[5306,'sun']]}], {lim:70});
+  grafico('g-inl', [{r:'externa ordenada',v:[[2445,'alt'],[301145,'e']]},{r:'B+ primária',v:[[100721,'m'],[300715,'e']]},{r:'hash secundário',v:[[137446,'m'],[200715,'e']]}], {log:true, lim:66});
+  grafico('g-bloco', [{r:'2 KB',v:[[366638,'m']]},{r:'4 KB',v:[[86732,'m']]},{r:'8 KB',v:[[19232,'alt']]}], {lim:66});
+  grafico('g-manut', [{r:'Heap',v:[[3980,'alt']]},{r:'B+',v:[[4007,'alt']]},{r:'Hash',v:[[4000,'alt']]},{r:'Heap + 2 índices',v:[[9428,'m']]}], {lim:70});
+  grafico('g-cat', [{r:'Eficiência / vazamento',v:[[13,'m']]},{r:'Outros (correção, método)',v:[[9,'e']]},{r:'Junção > buffer',v:[[4,'sun']]},{r:'Offsets fora do bloco',v:[[1,'alt']]},{r:'Pin / dirty',v:[[1,'alt']]},{r:'B+ (ocupação)',v:[[1,'alt']]}], {lim:70});
+  document.querySelectorAll('.barra.sun').forEach(b => b.style.background = 'linear-gradient(90deg,#fbbf24,#fde68a)');
+
+  /* ------------------------------------------------ animações por slide */
+  function animar(s) {
+    s.querySelectorAll('.barra').forEach((b, i) => { b.style.width = '0'; setTimeout(() => b.style.width = b.dataset.w + '%', 350 + i * 70); });
+    s.querySelectorAll('[data-conta]').forEach(el => {
+      const alvo = +el.dataset.conta, t0 = performance.now(), dur = 1200;
+      const passo = t => { const p = Math.min((t - t0) / dur, 1); el.textContent = fmt(Math.round(alvo * (1 - Math.pow(1 - p, 3)))); if (p < 1) requestAnimationFrame(passo); };
+      requestAnimationFrame(passo);
+    });
+  }
+
+  /* ------------------------------------------------ navegação */
+  function ir(n) {
+    n = Math.max(0, Math.min(slides.length - 1, n));
+    slides.forEach((s, i) => { s.classList.toggle('ativo', i === n); s.classList.toggle('antes', i < n); });
+    atual = n;
+    barra.style.width = ((n + 1) / slides.length * 100) + '%';
+    cont.textContent = `${n + 1} / ${slides.length}`;
+    secao.innerHTML = slides[n].dataset.sec || '';
+    const nt = slides[n].querySelector('.notes'); notasTxt.textContent = nt ? nt.textContent : '';
+    try { history.replaceState(null, '', '#' + (n + 1)); } catch (e) {}
+    animar(slides[n]);
+  }
+  const prox = () => ir(atual + 1), ant = () => ir(atual - 1);
+  document.getElementById('prox').onclick = prox;
+  document.getElementById('ant').onclick = ant;
+  document.addEventListener('keydown', e => {
+    if (['ArrowRight','PageDown',' ','Enter'].includes(e.key)) { e.preventDefault(); if (document.body.classList.contains('geral')) return; prox(); }
+    else if (['ArrowLeft','PageUp','Backspace'].includes(e.key)) { e.preventDefault(); ant(); }
+    else if (e.key === 'Home') ir(0);
+    else if (e.key === 'End') ir(slides.length - 1);
+    else if (e.key.toLowerCase() === 'n') notas.classList.toggle('on');
+    else if (e.key.toLowerCase() === 'o') document.body.classList.toggle('geral');
+    else if (e.key.toLowerCase() === 'f') { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.(); }
+    else if (e.key === 'Escape') document.body.classList.remove('geral');
+  });
+  slides.forEach((s, i) => s.addEventListener('click', () => { if (document.body.classList.contains('geral')) { document.body.classList.remove('geral'); ir(i); } }));
+  let x0 = null;
+  document.addEventListener('touchstart', e => x0 = e.touches[0].clientX, {passive:true});
+  document.addEventListener('touchend', e => { if (x0 === null) return; const dx = e.changedTouches[0].clientX - x0; if (Math.abs(dx) > 50) (dx < 0 ? prox : ant)(); x0 = null; });
+  const h = parseInt(location.hash.slice(1), 10);
+  ir(Number.isFinite(h) ? h - 1 : 0);
+})();
+</script>
+</body>
+</html>
