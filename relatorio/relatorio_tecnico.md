@@ -25,7 +25,7 @@ Rio de Janeiro — 2026
 
 ---
 
-> **Versão final — 30/11/2026.** Resultados da campanha completa (580 pontos, todos validados contra o SQLite) após as correções da revisão cruzada (E15). Integrantes conforme [PROGRESS.md](../PROGRESS.md).
+> **Versão revisada — 01/12/2026.** Campanha completa após E15: 121 configurações, 580 observações com `ok_sqlite=True`. Base da revisão: [main 1a91287b](https://github.com/Kauagpaiva/banco-de-dados/tree/1a91287b98b132e2de921d1ea41de83b2c71fd27); campanha [821182f](https://github.com/Kauagpaiva/banco-de-dados/commit/821182fce0e472b826218b75314dae16a8a4e4b0). Integrantes conforme [PROGRESS.md](../PROGRESS.md). Estatísticas físicas complementares foram reproduzidas em [diagnóstico E18](https://github.com/Kauagpaiva/banco-de-dados/actions/runs/46707095783), separado da campanha original.
 
 ## Introdução
 
@@ -201,7 +201,7 @@ O índice Hash secundário sobre Heap armazena chave e RID. O índice B+ secund�
 
 Na B+ primária, o RID posicional pode mudar quando registros se deslocam após inserção, divisão ou remoção. Por esse motivo, o índice secundário guarda uma referência lógica à organização. No caso não único, a proposta M8 acrescenta a chave primária lógica ao valor de organização, permitindo distinguir registros do mesmo grupo. A resolução pode exigir uma nova travessia e busca dentro do grupo. A solução evita referências físicas obsoletas e foi aceita pelo líder na E15 (D-M8-5; [issue #17](https://github.com/Kauagpaiva/banco-de-dados/issues/17); `docs/INTERFACES.md`).
 
-O clustering adotado é uma aproximação operacional: listas de RIDs são ordenadas por bloco e slot; sobre B+ primária, as referências são ordenadas logicamente, sem garantia de ordem física dos endereços. Isso não equivale a reorganizar a tabela pelo campo secundário. A comparação deverá medir se a localidade efetivamente melhora o acesso. As alternativas de duplicar chaves nas folhas ou armazenar toda a lista em RAM foram rejeitadas por incompatibilidade com a representação exigida e com a contabilidade de blocos.
+O clustering adotado é uma aproximação operacional: listas de RIDs são ordenadas por bloco e slot; sobre B+ primária, as referências são ordenadas logicamente, sem garantia de ordem física dos endereços. Isso não equivale a reorganizar a tabela pelo campo secundário. A seção 5.2 mostra o efeito da localidade no acesso secundário por DRE; isso não implica clustering físico em todos os métodos. As alternativas de duplicar chaves nas folhas ou armazenar toda a lista em RAM foram rejeitadas por incompatibilidade com a representação exigida e com a contabilidade de blocos.
 
 Além das famílias obrigatórias, os experimentos opcionais do M9 motivaram suporte a B+ secundária UNIQUE em Heap, B+ secundária sem clustering e Hash secundário UNIQUE sobre B+ primária UNIQUE. A manutenção utiliza operações de inserção e remoção coordenadas com os índices, sem pretensão de oferecer transações ACID. O loader calcula estatísticas exatas após a carga; os conjuntos de valores distintos usados nessa etapa não são estruturas de acesso durante consultas, mas implicam consumo de memória que cresce com a cardinalidade.
 
@@ -248,7 +248,7 @@ As restrições referenciais são Aluno.cod_curso → Curso.codigo, Disciplina.c
 
 A geração é determinística por semente e por relação. Permutações afins produzem as ordens de emissão e as chaves sem exigir a materialização da população inteira. As chaves estrangeiras são construídas dentro de domínios conhecidos; os pares de inscrição são gerados sem repetição, respeitando a capacidade combinatória aluno–turma. A escolha é preferível à geração por rejeição com grandes conjuntos auxiliares.
 
-Para CR, o gerador utiliza postos de uma normal truncada, com precisão adaptada ao volume. Os limiares x1 e x50 são definidos para que os predicados CR > x1 e CR < x50 selecionem, respectivamente, cerca de 1% e 50% da relação (arredondamento à cardinalidade inteira). A distribuição de professores controla a multiplicidade do equijoin não único; orientadores nulos não participam da igualdade SQL. Essas propriedades são metas e características do gerador; as seletividades efetivas da campanha serão reportadas dos CSVs.
+Para CR, o gerador utiliza postos de uma normal truncada, com precisão adaptada ao volume. Os limiares x1 e x50 são definidos para que os predicados CR > x1 e CR < x50 selecionem, respectivamente, cerca de 1% e 50% da relação (arredondamento à cardinalidade inteira). A distribuição de professores controla a multiplicidade do equijoin não único; orientadores nulos não participam da igualdade SQL. A campanha registra seletividades de 1% e 50% para CR e DRE (200 e 10.000 registros de Aluno).
 
 | Relação | Perfil teste | Perfil medio | Perfil completo |
 |---|---:|---:|---:|
@@ -282,9 +282,137 @@ Em registros variáveis, essa expressão serve como referência de capacidade; a
 
 *Limites analíticos obtidos do RecordCodec sobre os esquemas declarados; não são médias experimentais. A parte fixa inclui bitmap e descritores. O máximo exclui o slot e o cabeçalho da página.*
 
-Para o relatório final, a média de tamanho codificado deve ser obtida por organização e perfil com o catálogo pós-carga ou exportação de estatísticas. Definem-se nr como cardinalidade, br como número de blocos relevantes da relação, V(R,A) como cardinalidade de valores distintos e fr observado como nr/br, indicando explicitamente qual definição de br foi utilizada. O runner atual usa `num_blocks()` no modelo; para B+ esse valor pode incluir nós internos, embora o scan percorra folhas. A comparação deve distinguir esse parâmetro analítico da capacidade física efetiva de dados.
+A SlottedPage tem cabeçalho de 8 bytes e slot de 4 bytes ([page.py](../src/access/page.py)). Para Heap com B=4096, os limites conservadores de blocagem com registros de tamanho máximo, na ordem da tabela anterior, são 10, 11, 35, 10, 9 e 140 registros por página (valores analíticos, não medidos).
 
-**Pendente de M12:** tabela de tamanho médio medido, fr, br, altura e fan-out por método, número de buckets e cadeia de overflow quando aplicáveis. O formato atual dos CSVs não exporta todos esses valores do catálogo; se necessário, gerar uma tabela complementar a partir da carga, com perfil, configuração e commit identificados. Não preencher esses campos por estimativa não rotulada.
+A tabela apresenta o perfil completo, B=4096, após a carga. Definimos br ativo como o total de blocos da organização, inclusive nós internos, e fr dados como nr/(dados+overflow). Índices secundários são contabilizados separadamente.
+
+| Relação / organização | nr | Dados | Overflow | Índice interno | br ativo | fr dados | Fonte¹ |
+|---|---:|---:|---:|---:|---:|---:|---|
+| Curso / Heap | 50 | 3 | 0 | 0 | 3 | 16,67 | join_natural |
+| Disciplina / Heap | 2.000 | 79 | 0 | 0 | 79 | 25,32 | join_natural |
+| Turma / B+ número | 8.000 | 221 | 0 | 1 | 222 | 36,2 | join_nonunique |
+| Aluno / Heap | 20.000 | 1.022 | 0 | 0 | 1.022 | 19,57 | sel_igualdade |
+| Aluno / B+ DRE | 20.000 | 1.302 | 0 | 6 | 1.308 | 15,36 | sel_igualdade |
+| Aluno / B+ CR | 20.000 | 1.354 | 0 | 10 | 1.364 | 14,77 | sel_faixa |
+| Aluno / Hash DRE | 20.000 | 2.500 | 0 | 0 | 2.500 | 8 | sel_igualdade |
+| Detalhes / Heap | 20.000 | 702 | 0 | 0 | 702 | 28,49 | join_unique |
+| Inscrição / Heap | 100.000 | 715 | 0 | 0 | 715 | 139,86 | join_natural |
+| Inscrição / B+ DRE | 100.000 | 1.137 | 0 | 8 | 1.145 | 87,95 | manutencao |
+| Inscrição / Hash DRE | 100.000 | 767 | 258 | 0 | 1.025 | 97,56 | manutencao |
+
+¹ Arquivo `results/completo/<fonte>_ocupacao.csv`. Em B+ excluímos nós internos do denominador de fr dados; em Hash incluímos overflow. Essa média global não é a capacidade máxima da página. Inscrição tem tamanho codificado fixo de 25 bytes, mesmo quando media_final é nula.
+
+Ocupação auxiliar de Aluno: Heap + Hash(DRE) = 1.022 + 142 = 1.164 blocos ativos; Heap + B+(DRE) = 1.022 + 96 = 1.118; Heap + B+(CR) = 1.022 + 129 = 1.151. Inscrição Heap + B+(DRE,NU) = 715 + 20.080 = 20.795 blocos ativos, evidenciando o custo de listas de referências para chaves repetidas. Fontes: `sel_igualdade_ocupacao.csv`, `sel_faixa_ocupacao.csv`, `join_natural_ocupacao.csv`.
+
+### 3.4. Reprodução dos tamanhos efetivos dos registros
+
+Medição complementar realizada em 01/12/2026, fora das operações medidas da bancada: percorremos o gerador determinístico do perfil completo (semente 42) e codificamos cada registro com `RecordCodec.encode`. Os arquivos `datagen.py`, `record.py`, `esquemas.py`, `contracts.py`, `config.py`, `config/base.yaml` e `config/modulos/M7.yaml` foram verificados por SHA de blob Git e são idênticos na cópia local utilizada e na main 1a91287b. Esta é uma reprodução do conteúdo lógico, não uma nova campanha de I/O.
+
+| Relação | Registros | Soma de bytes codificados | Mín. (B) | Máx. observado (B) | Média (B) |
+|---|---:|---:|---:|---:|---:|
+| Curso | 50 | 10.451 | 187 | 234 | 209,0200 |
+| Disciplina | 2.000 | 309.070 | 130 | 180 | 154,5350 |
+| Turma | 8.000 | 680.128 | 80 | 89 | 85,0160 |
+| Aluno | 20.000 | 4.042.088 | 135 | 263 | 202,1044 |
+| Detalhes_do_Aluno | 20.000 | 2.762.316 | 94 | 177 | 138,1158 |
+| Inscricao_Aluno_Turma | 100.000 | 2.500.000 | 25 | 25 | 25,0000 |
+
+Fonte: [medição complementar dos registros](../results/estatisticas_registros.csv). O roteiro reproduzível usa a mesma função de geração e o mesmo codec do projeto; as médias excluem cabeçalhos, slots, índices, reserva e fragmentação. Não devem ser multiplicadas por br para inferir ocupação física.
+
+A mesma reprodução recuperou V(R,A), seguindo a implementação de `atualizar_catalogo`: exclui `None` e representa listas como tuplas. O arquivo [cardinalidades dos atributos](../results/cardinalidades_atributos.csv) contém todos os campos, com valores distintos não nulos e contagem de nulos. Exemplos relevantes aos experimentos: V(Aluno,DRE)=20.000, V(Aluno,CR)=20.000, V(Aluno,cod_curso)=50, V(Aluno,prof_orientador)=2.000 (2.043 nulos); V(Turma,professor)=2.000; V(Inscrição,DRE)=20.000. A unicidade por CPF também foi reproduzida (20.000 valores distintos em Aluno e em Detalhes).
+
+### 3.5. Parâmetros físicos e espaço reservado
+
+O diagnóstico complementar foi executado com sucesso em 01/12/2026 ([GitHub Actions, execução 46707095783](https://github.com/Kauagpaiva/banco-de-dados/actions/runs/46707095783), commit 1b1d2a8). O código de armazenamento é o mesmo da main identificada no início do relatório. Foram reproduzidas 51 cargas isoladas: 41 associadas aos oito experimentos do perfil completo e 10 cargas suplementares vinculadas ao YAML smoke, também executadas no perfil completo. As seis configurações de manutenção da matriz principal foram medidas antes e depois. Não houve repetição das consultas da campanha de 30/11. Os resultados complementares são identificados separadamente para não confundir as duas execuções.
+
+Os dados brutos por configuração, incluindo valores distintos, estatísticas de índice, cabeçalho, tamanho de arquivo e fase, estão em [fisico_m13.jsonl](../results/diagnostico_m13/fisico_m13.jsonl); os extratos tabulares estão em [arquivos.csv](../results/diagnostico_m13/arquivos.csv) e [indices.csv](../results/diagnostico_m13/indices.csv). A rotina verifica o tamanho lógico do arquivo no SO contra o número de blocos alocados do cabeçalho. As médias codificadas e V(R,A) coincidem com a reprodução da seção 3.4 em todas as 51 cargas.
+
+**Ocupação por configuração de carga.** Valores em blocos da coluna B. Ativos e reserva permanente incluem a organização primária, índices auxiliares e páginas de referências. A reserva inclui os cabeçalhos, páginas livres e extents ainda não utilizados. Catálogo e temporários são separados, mas incluídos no total. Cada carga usa diretório isolado; não somar as linhas como se fossem uma única base. Em um ponto de junção o catálogo é compartilhado; o diagnóstico não pretende reproduzir o pico simultâneo de temporários durante as consultas.
+
+| Relação / método | B (bytes) | Ativos | Reservados permanentes | Catálogo | Temporário | Total reservado |
+|---|---:|---:|---:|---:|---:|---:|
+| Aluno / heap | 2.048 | 2.075 | 2.081 | 9 | 0 | 2.090 |
+| Aluno / heap | 4.096 | 1.022 | 1.025 | 9 | 0 | 1.034 |
+| Aluno / heap | 8.192 | 507 | 513 | 9 | 0 | 522 |
+| Inscricao_Aluno_Turma / heap | 2.048 | 1.429 | 1.433 | 9 | 0 | 1.442 |
+| Inscricao_Aluno_Turma / heap | 4.096 | 715 | 721 | 9 | 0 | 730 |
+| Inscricao_Aluno_Turma / heap | 8.192 | 355 | 361 | 9 | 0 | 370 |
+| Curso / heap | 4.096 | 3 | 9 | 9 | 0 | 18 |
+| Disciplina / heap | 4.096 | 79 | 81 | 9 | 0 | 90 |
+| Curso / Curso_bplus | 4.096 | 5 | 9 | 9 | 129 | 147 |
+| Disciplina / Disc_bplus_fk | 4.096 | 106 | 113 | 9 | 129 | 251 |
+| Disciplina / Disc_idx_fk | 4.096 | 130 | 147 | 9 | 0 | 156 |
+| Curso / Curso_hashidx | 4.096 | 4 | 18 | 9 | 0 | 27 |
+| Aluno / heap | 4.096 | 1.022 | 1.025 | 9 | 0 | 1.034 |
+| Aluno / AlunoC_bplus_fk | 4.096 | 1.365 | 1.369 | 9 | 129 | 1.507 |
+| Aluno / AlunoC_idx_fk | 4.096 | 1.087 | 1.099 | 9 | 0 | 1.108 |
+| Inscricao_Aluno_Turma / heap | 4.096 | 715 | 721 | 9 | 0 | 730 |
+| Aluno / Aluno_bplus | 4.096 | 1.308 | 1.313 | 9 | 129 | 1.451 |
+| Inscricao_Aluno_Turma / Insc_bplus_fk | 4.096 | 1.145 | 1.153 | 9 | 129 | 1.291 |
+| Inscricao_Aluno_Turma / Insc_idx_fk | 4.096 | 20.795 | 20.803 | 9 | 0 | 20.812 |
+| Aluno / Aluno_hashidx | 4.096 | 1.164 | 1.170 | 9 | 0 | 1.179 |
+| Turma / Turma_bplus | 4.096 | 222 | 225 | 9 | 129 | 363 |
+| Aluno / Aluno_bplus_prof | 4.096 | 3.340 | 3.347 | 9 | 129 | 3.485 |
+| Turma / Turma_bplus_prof | 4.096 | 2.255 | 2.267 | 9 | 129 | 2.405 |
+| Detalhes_do_Aluno / Det_heap | 4.096 | 702 | 705 | 9 | 0 | 714 |
+| Aluno / Aluno_bplus_hashCPF | 4.096 | 1.450 | 1.458 | 9 | 129 | 1.596 |
+| Detalhes_do_Aluno / Det_hashCPF | 4.096 | 852 | 858 | 9 | 0 | 867 |
+| Aluno / heap | 4.096 | 1.022 | 1.025 | 9 | 0 | 1.034 |
+| Aluno / bplus_DRE | 4.096 | 1.308 | 1.313 | 9 | 65 | 1.387 |
+| Aluno / hash_DRE | 4.096 | 2.500 | 2.505 | 9 | 0 | 2.514 |
+| Aluno / heap_hashCPF_bplusCR | 4.096 | 1.301 | 1.316 | 9 | 0 | 1.325 |
+| Inscricao_Aluno_Turma / Insc_bplus_DRE | 4.096 | 1.145 | 1.153 | 9 | 65 | 1.227 |
+| Inscricao_Aluno_Turma / Insc_hash_DRE | 4.096 | 1.025 | 1.033 | 9 | 0 | 1.042 |
+| Aluno / heap_bplusidx_CR | 4.096 | 1.151 | 1.163 | 9 | 0 | 1.172 |
+| Aluno / heap | 4.096 | 1.022 | 1.025 | 9 | 0 | 1.034 |
+| Aluno / bplus_CR | 4.096 | 1.364 | 1.369 | 9 | 65 | 1.443 |
+| Aluno / heap_bplusidx_CR | 4.096 | 1.151 | 1.163 | 9 | 0 | 1.172 |
+| Aluno / bplus_DRE | 4.096 | 1.308 | 1.313 | 9 | 65 | 1.387 |
+| Aluno / heap_bplusidx_DRE | 4.096 | 1.118 | 1.123 | 9 | 0 | 1.132 |
+| Aluno / hash_DRE | 4.096 | 2.500 | 2.505 | 9 | 0 | 2.514 |
+| Aluno / heap_hashidx | 4.096 | 1.164 | 1.170 | 9 | 0 | 1.179 |
+| Aluno / heap_bplusidx | 4.096 | 1.118 | 1.123 | 9 | 0 | 1.132 |
+
+**Parâmetros observados dos índices.** P = organização primária; S = índice secundário. Para Hash a altura 1 é uma convenção de interface; a média e o máximo representam blocos de overflow por bucket (não incluem o bucket primário). A B+ secundária inclui as páginas de referências na contagem de blocos ativos. Configurações idênticas quanto às métricas da tabela são apresentadas uma só vez; a tabela completa permanece no CSV.
+
+| Relação / campo | Tipo | P/S | Altura | Fan-out | Blocos ativos | Buckets | Overflow médio / máx. |
+|---|---|---|---:|---:|---:|---:|---:|
+| Curso / codigo | bplus | P | 2 | 341 | 5 | — | — |
+| Disciplina / cod_curso | bplus | P | 2 | 205 | 106 | — | — |
+| Disciplina / cod_curso | bplus | S | 1 | 341 | 51 | — | — |
+| Curso / codigo | hash | S | 1 | — | 1 | 1 | 0,000 / 0 |
+| Aluno / cod_curso | bplus | P | 3 | 205 | 1.365 | — | — |
+| Aluno / cod_curso | bplus | S | 1 | 341 | 65 | — | — |
+| Aluno / DRE | bplus | P | 3 | 341 | 1.308 | — | — |
+| Inscricao_Aluno_Turma / DRE | bplus | P | 3 | 205 | 1.145 | — | — |
+| Inscricao_Aluno_Turma / DRE | bplus | S | 2 | 341 | 20.080 | — | — |
+| Aluno / DRE | hash | S | 1 | — | 142 | 93 | 0,527 / 1 |
+| Turma / numero | bplus | P | 2 | 341 | 222 | — | — |
+| Aluno / prof_orientador | bplus | S | 2 | 89 | 2.032 | — | — |
+| Turma / professor | bplus | S | 2 | 89 | 2.033 | — | — |
+| Aluno / CPF | hash | S | 1 | — | 142 | 99 | 0,434 / 1 |
+| Detalhes_do_Aluno / CPF | hash | S | 1 | — | 150 | 111 | 0,351 / 1 |
+| Aluno / DRE | hash | P | 1 | — | 2.500 | 2500 | 0,000 / 0 |
+| Aluno / CPF | hash | S | 1 | — | 150 | 111 | 0,351 / 1 |
+| Aluno / CR | bplus | S | 2 | 341 | 129 | — | — |
+| Inscricao_Aluno_Turma / DRE | hash | P | 1 | — | 1.025 | 767 | 0,336 / 1 |
+| Aluno / CR | bplus | P | 3 | 205 | 1.364 | — | — |
+| Aluno / DRE | bplus | S | 2 | 341 | 96 | — | — |
+
+**Ocupação antes e depois da manutenção (B = 4096).**
+
+| Relação / método | Ativos antes / depois | Reserva permanente antes / depois | Reserva total antes / depois |
+|---|---:|---:|---:|
+| Aluno / heap | 1.022 / 1.022 | 1.025 / 1.025 | 1.034 / 1.034 |
+| Aluno / bplus_DRE | 1.308 / 1.308 | 1.313 / 1.313 | 1.387 / 1.387 |
+| Aluno / hash_DRE | 2.500 / 2.500 | 2.505 / 2.505 | 2.514 / 2.514 |
+| Aluno / heap_hashCPF_bplusCR | 1.301 / 1.322 | 1.316 / 1.340 | 1.325 / 1.349 |
+| Inscricao_Aluno_Turma / Insc_bplus_DRE | 1.145 / 1.145 | 1.153 / 1.153 | 1.227 / 1.227 |
+| Inscricao_Aluno_Turma / Insc_hash_DRE | 1.025 / 1.109 | 1.033 / 1.113 | 1.042 / 1.122 |
+
+O Heap de Aluno mantém 1.025 blocos reservados em seu arquivo permanente. Com dois índices secundários, a reserva permanente cresce de 1.316 para 1.340 blocos (24 blocos, 98.304 bytes), enquanto a contagem ativa cresce em 21 blocos. No Hash de Inscrição, a reserva aumenta de 1.033 para 1.113 blocos (80 blocos, 327.680 bytes), embora a ocupação ativa cresça em 84: parte da capacidade já estava disponível no extent anterior. A B+ primária de Inscrição permanece em 1.153 blocos reservados permanentes. Esses resultados mostram por que ocupação ativa e capacidade reservada não são intercambiáveis.
+
+A existência de um arquivo de referências vazio nos índices B+ de DRE e CR ainda implica um bloco de cabeçalho; em Inscrição, o arquivo de referências contém 20.000 blocos ativos (atributo não único). A organização Heap mais esse índice reserva 20.803 blocos permanentes (85.209.088 bytes), contra 1.153 blocos da B+ primária por DRE; o custo de espaço é relevante para a escolha física.
 
 ## 4. Metodologia experimental
 
@@ -315,7 +443,7 @@ Os casos da junção mestre-detalhe são:
 | d | B+ primária sobre PK | Heap + B+ secundária sobre FK |
 | e | Heap + Hash secundário sobre PK | Heap + B+ secundária sobre FK |
 
-As relações Curso–Disciplina, Curso–Aluno e Aluno–Inscricao representam os três regimes de tamanho previstos. A classificação de uma relação como menor deve ser verificada em blocos, em relação à memória de trabalho efetiva, e não apenas pela cardinalidade. O plano de referência usa BNL, SMJ e partition-hash join em todos os casos configurados, além de INL quando existe acesso no campo da interna. A escolha automática da externa do BNL usa o número de blocos; no INL, a interna é escolhida pela disponibilidade do método de acesso.
+As relações Curso–Disciplina, Curso–Aluno e Aluno–Inscricao representam os três regimes de tamanho previstos. Com M=128 (126 páginas para lotes), os pares Heap–Heap têm respectivamente (3,79), (3,1.022) e (1.022,715) blocos; ambas, uma ou nenhuma relação cabem no lote. Fonte: join_natural_ocupacao.csv. O plano de referência usa BNL, SMJ e partition-hash join em todos os casos configurados, além de INL quando existe acesso no campo da interna. A escolha automática da externa do BNL usa o número de blocos; no INL, a interna é escolhida pela disponibilidade do método de acesso.
 
 ### 4.2. Protocolo de medição
 
@@ -329,7 +457,7 @@ $$
 CV(x)=\frac{\sqrt{k^{-1}\sum_{i=1}^k(x_i-\bar x)^2}}{\bar x}.
 $$
 
-Se o limite de repetições for atingido sem convergência, o resultado deve ser sinalizado, e não apresentado como se tivesse satisfeito o critério. Manutenção é uma exceção no runner atual: há uma medição por ponto, com remoção aproximada de 5% e reinserção das mesmas tuplas; o conteúdo final é preservado. A entrega deve explicitar essa diferença frente ao protocolo sugerido de repetição.
+Recalculando o CV populacional dos CSVs, 56 das 115 configurações de consulta chegaram a sete repetições sem CV temporal inferior a 5%. Leituras, gravações, seeks e hit rate foram invariantes entre repetições de cada configuração. O tempo de parede é, portanto, apenas indicativo. Manutenção é uma exceção no runner atual: há uma medição por ponto, com remoção aproximada de 5% e reinserção das mesmas tuplas; o conteúdo final é preservado. A seleção das vítimas não entra na medição, mas o flush das páginas alteradas é contabilizado.
 
 A referência SQLite contém os mesmos registros, restrições de chave e FKs. Para as consultas, a verificação compara cardinalidade e checksum comutativo das chaves primárias da saída; no caso de junções, considera as chaves das duas relações. A verificação ocorre no aquecimento e o resultado é associado às repetições. O checksum é uma verificação eficiente, não uma prova de igualdade completa de todos os atributos; os testes de integração complementam essa checagem.
 
@@ -347,7 +475,7 @@ A referência SQLite contém os mesmos registros, restrições de chave e FKs. P
 | Diferença relativa | dif_rel; para T estimado não nulo, interpretar como (T medido − T estimado) / T estimado. |
 | Ocupação | arquivo separado *_ocupacao.csv com dados, overflow, indice, total e registros por estrutura e momento. |
 
-A ocupação exige uma ressalva de escopo: a versão atual das interfaces usa contagem de blocos ativos (excluindo livres e cabeçalho), e o runner registra a ocupação fornecida pelas organizações. A exigência do enunciado abrange também extents reservados e toda estrutura auxiliar. A entrega final deverá incluir a ocupação física reservada por arquivo (incluindo cabeçalho, blocos livres e reserva de extents), separadamente da ocupação ativa, usando os metadados do FileManager/BufferManager sem leitura física direta pelas camadas superiores. Não é correto chamar o total atual do CSV de espaço integral reservado sem essa conferência.
+A ocupação dos CSVs é **ativa**, não a extensão integral dos arquivos. O método `FileManager.header(fid)` fornece `num_alocados`, `num_livres`, `proximo` e `extents`. A reserva física em bytes é B(1 + num_alocados), incluindo cabeçalho; os blocos ativos são proximo − 1 − num_livres. Para um único arquivo com a blocos ativos e extents de 8 blocos, 1 + 8⌈a/8⌉ é somente um limite inferior, não uma medida, pois a reserva pode conter blocos livres. Devem ser somados os arquivos de dados, índices e referências relevantes, sem confundir contagem ativa com espaço reservado. Os CSVs de E17 não preservam cabeçalhos por arquivo; a seção 3.5 e os arquivos de diagnóstico E18 apresentam a reserva observada em cargas complementares, inclusive antes/depois da manutenção. Fonte: [file_manager.py](../src/storage/file_manager.py), [config/base.yaml](../config/base.yaml).
 
 Como referência para comparação, para relações r e s, br e bs blocos, nr tuplas da externa, M páginas de trabalho e h altura do índice:
 
@@ -368,27 +496,37 @@ Essas expressões são referências do modelo, não previsões medidas. Os seeks
 
 ### 4.4. Reprodutibilidade e critérios de aceitação
 
-A execução final deverá partir de uma versão identificável da branch integrada. A sequência prevista, na raiz do repositório, é:
+A campanha E17 foi refeita após E15 em 30/11/2026, no perfil completo, com oito YAMLs em paralelo e pastas de dados isoladas (ver [M12](../progress/M12.md)). Para reproduzir sequencialmente em uma cópia de trabalho:
 
 ```bash
-python -m pip install -r requirements.txt
-python -m pytest -q
-python -m src.bench.runner --perfil completo --exp todos
+python -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m pytest -q
+.venv/bin/python -m src.bench.runner --perfil completo --exp todos
+mkdir -p results/completo
+mv results/*.csv results/completo/
+.venv/bin/python -m src.bench.plots results/completo --resumo results/RESUMO.md
 ```
 
-A campanha completa depende do merge do M8 e da validação de integração. Caso o perfil completo seja impraticável, o plano E17 admite o perfil medio com justificativa registrada. A geração dos gráficos e da síntese em `results/RESUMO.md` cabe ao M12; a forma final de invocação deve ser documentada após a implementação de plots.py.
-
-Para cada figura e tabela do relatório final, registrar arquivo CSV, recorte por perfil/algoritmo/configuração, unidade, agregação das repetições e versão do código. Confirmar `ok_sqlite` verdadeiro para os pontos comparados e examinar divergências antes de emitir recomendações. A validação do código no CI é necessária, mas não substitui a campanha experimental.
+A CI da versão integrada registrou 927 testes aprovados e seis testes de estresse excluídos da execução padrão ([log](https://github.com/Kauagpaiva/banco-de-dados/actions/runs/46561343885)). As tabelas e figuras usam transferências médias das repetições. A validação SQLite das consultas é realizada no aquecimento e propagada às repetições; na manutenção ocorre após as alterações. Não são 580 verificações independentes.
 
 ## 5. Resultados
 
-Perfil **completo** (Aluno = Detalhes = 20 000, Inscrição = 100 000, Turma = 8 000, Disciplina = 2 000, Curso = 50),
-regenerado em 30/11/2026 depois das correções da revisão cruzada (E15). Fonte de todos os números: `results/completo/*.csv`
-(um CSV por experimento + `*_ocupacao.csv`); síntese em [`results/RESUMO.md`](../results/RESUMO.md); figuras em
-[`results/completo/plots/`](../results/completo/plots/). **Os 580 pontos medidos foram validados contra o SQLite** (contagem +
-checksum, coluna `ok_sqlite`). "T" = transferências de bloco (leituras + gravações); "est." = `cost_model.py` (M6) com os
-parâmetros reais do catálogo. Buffer frio no início de cada medida (cold start); transferências, seeks e hit rate são
-determinísticos entre repetições.
+Perfil completo, campanha 30/11 após E15. Fonte: [CSVs](../results/completo/) e [síntese](../results/RESUMO.md). Todas as 580 observações têm `ok_sqlite=True`, distribuídas por 121 configurações. T = leituras + gravações; est. = custo M6 com parâmetros do catálogo. I/O estável em cada configuração.
+
+| Experimento | Configurações | Observações | Sete repetições sem CV temporal < 5% |
+|---|---:|---:|---:|
+| block_size | 6 | 30 | 3 |
+| join_natural | 57 | 278 | 26 |
+| join_nonunique | 11 | 53 | 5 |
+| join_unique | 11 | 54 | 5 |
+| manutencao | 6 | 6 | — |
+| politicas_buffer | 12 | 57 | 5 |
+| sel_faixa | 12 | 60 | 6 |
+| sel_igualdade | 6 | 42 | 6 |
+| Total | 121 | 580 | 56 |
+
+O tempo não fundamenta a comparação de algoritmos devido à execução paralela e à não convergência temporal.
 
 ### 5.1. Seleção por igualdade (`sel_igualdade.csv`, figura `sel_igualdade_medido_estimado.png`)
 
@@ -404,6 +542,10 @@ determinísticos entre repetições.
 O hash primário é o melhor caminho para igualdade (1 bloco), seguido do hash secundário e da B+. O "A1 parando na chave"
 mede menos que br/2 só porque o DRE buscado está no começo do arquivo (o modelo usa o caso médio).
 
+![Figura 2 — Seleção pontual: medido × estimado](../results/completo/plots/sel_igualdade_medido_estimado.png)
+
+*Figura 2 — Seleção pontual: medido × estimado. Fonte: CSV correspondente da campanha completa de 30/11/2026; gráfico M12.*
+
 ### 5.2. Seleção por faixa — 1% e 50% (`sel_faixa.csv`, figura `sel_faixa_medido_estimado.png`)
 
 | Caminho | CR, 1% | est. | CR, 50% | est. |
@@ -414,56 +556,99 @@ mede menos que br/2 só porque o DRE buscado está no começo do arquivo (o mode
 
 - Com B+ **primária** no campo da faixa (A5), o custo é o caminho até a folha mais as folhas da faixa: 16 blocos a 1% e 678 a 50%.
 - O índice **secundário** (A6) custa 1 bloco por registro selecionado (livro: hi + n). Bom a 1% (202 contra 1 022 da varredura),
-  **péssimo a 50%** (10 047, ~10× a varredura linear). Acima de ~10% de seletividade a varredura linear vence o secundário.
-- Antes da E15 o A6 sobre CR media o **dobro** (402 e 20 047): o índice gastava uma página de referências por chave. Com a referência
+  **péssimo a 50%** (10 047, ~10× a varredura linear). O cruzamento teórico aproximado, ignorando descida e cache, é 1.022/20.000 ≈ 5,1%. A campanha só testou 1% e 50%, não o cruzamento.
+- Antes da E15 o A6 sobre CR media o **dobro** (cerca de 402 e 20 mil): o índice gastava uma página de referências por chave. Com a referência
   única embutida na folha, o medido passou a coincidir com o estimado (seção 2.5).
 - Sobre DRE (a ordem física do Heap coincide com a do campo) o A6 mede **menos** que o estimado (92 a 1% e 4 150 a 50%): registros
   vizinhos caem no mesmo bloco e o buffer acerta; o modelo do livro supõe o pior caso (um bloco por registro).
 
-### 5.3. Junções (`join_natural.csv`, `join_unique.csv`, `join_nonunique.csv`; figuras `*_juncao.png` e `*_medido_estimado.png`)
+![Figura 3 — Seleção por faixa: medido × estimado](../results/completo/plots/sel_faixa_medido_estimado.png)
 
-M = 128 páginas de trabalho. Casos do enunciado: (a) sem índice; (b) índice/organização ordenada em uma das relações;
-(c) as duas ordenadas pela chave; (d)/(e) com índices secundários.
+*Figura 3 — Seleção por faixa: medido × estimado. Fonte: CSV correspondente da campanha completa de 30/11/2026; gráfico M12.*
 
-**Grande ⋈ grande — Aluno (20 000) ⋈ Inscrição (100 000) por DRE**
+![Figura 4 — Ocupação ativa por organização e índice](../results/completo/plots/sel_faixa_ocupacao.png)
 
-| Caso | BNL (T / est.) | SMJ (T / est.) | Hash join (T / est.) |
-|---|---:|---:|---:|
-| a — Heap ⋈ Heap | **6 847** / 6 847 | 8 995 / 8 685 | 14 717 / 5 235 |
-| b — B+(DRE) ⋈ Heap | 8 527 / 8 563 | **5 004** / 4 883 | 13 172 / 6 093 |
-| c — B+(DRE) ⋈ B+(DRE, NU) | 14 157 / 14 225 | **2 439** / 2 453 | 13 594 / 7 395 |
+*Figura 4 — Ocupação ativa por organização e índice. Fonte: CSV correspondente da campanha completa de 30/11/2026; gráfico M12.*
 
-**INL (Inscrição externa, sonda em Aluno por DRE)**
+### 5.3. Junções
 
-| Caso | T medido | est. (pior caso nr·(hi+1)) |
-|---|---:|---:|
-| b — sonda em B+ primária (DRE) | 100 721 | 300 715 |
-| c — Inscrição em B+(DRE) + sonda em B+(DRE) | **2 445** | 301 145 |
-| e — sonda em hash secundário (DRE) | 137 446 | 200 715 |
+M=128. As tabelas abrangem todos os 57 cenários mestre-detalhe de `join_natural.csv`, medido / estimado em blocos. — significa não aplicável.
 
-**Pequena ⋈ grande — Curso (50) ⋈ Aluno (20 000) por código do curso**
+**Menor × menor — Curso × Disciplina**
 
-| Caso | BNL | SMJ | Hash join | INL (Aluno externa) |
-|---|---:|---:|---:|---:|
-| a — Heap ⋈ Heap | **1 025** / 1 025 | 5 306 / 5 119 | 3 869 / 3 107 | 1 026 / 41 022 (hash) |
-| c — B+ ⋈ B+ | 1 359 / 1 370 | 1 359 / 1 370 | 4 653 / 4 154 | 1 360 / 41 365 |
+| Caso | BNL | SMJ | Hash | INL | Menor T |
+|---|---:|---:|---:|---:|---|
+| a | 82 / 82 | 249 / 246 | 374 / 82 | — | BNL |
+| b | 83 / 84 | 244 / 242 | 375 / 84 | 84 / 4.079 | BNL |
+| c | 109 / 111 | 109 / 111 | 403 / 111 | 110 / 4.106 | BNL / SMJ |
+| d | 83 / 84 | 244 / 242 | 375 / 84 | 84 / 4.079 | BNL |
+| e | 82 / 82 | 249 / 246 | 374 / 82 | 83 / 4.079 | BNL |
 
-Leitura dos resultados:
-- **BNL** bate com o livro em todos os casos (diferença < 1%): com M = 128 a menor relação cabe em M − 2 páginas e cada relação é lida
-  uma vez. É o melhor algoritmo quando a menor relação cabe na memória (Curso ⋈ Aluno: 1 025 ≈ br + bs) e no caso a grande ⋈ grande.
-- **SMJ**, depois da correção da E15, fica a ≤ 4% do estimado em todos os casos (antes: até 36×). Quando as duas entradas já estão
-  ordenadas (caso c) não ordena nada e custa br + bs: **2 439**, o menor custo de todos para grande ⋈ grande.
-- **Hash join** mede de 1,2× a 2,8× o modelo. Duas causas, documentadas pelo M10: (i) o executor sempre particiona, mesmo quando a
-  relação de construção caberia inteira em memória (o modelo usa br + bs nesse caso); (ii) o teste "a partição cabe?" usa o **maior**
-  registro do bloco × nº de registros, o que provoca reparticionamento desnecessário. A correção dos resultados não é afetada; o custo
-  é uma limitação conhecida do executor (seção 5.6).
-- **INL** mede muito menos que a fórmula de pior caso do livro, porque os níveis superiores do índice ficam no buffer (hit rate
-  0,71–0,76). Com a externa ordenada pela mesma chave (caso c), sondas consecutivas caem na mesma folha: 2 445 transferências contra
-  100 721 do caso b.
+**Menor × maior — Curso × Aluno**
 
-Junções NOT UNIQUE (Turma ⋈ Aluno por professor, `join_nonunique.csv`): BNL 2 825 / 2 838, SMJ 6 257 / 7 650,
-hash 5 481 / 4 634, INL 82 987 / 88 050. Junção por chave candidata (Aluno ⋈ Detalhes por CPF, `join_unique.csv`):
-BNL 8 514 / 8 550, SMJ 9 240 / 10 050, hash 7 740 / 6 074, INL 29 776 / 40 702.
+| Caso | BNL | SMJ | Hash | INL | Menor T |
+|---|---:|---:|---:|---:|---|
+| a | 1.025 / 1.025 | 5.306 / 5.119 | 3.869 / 3.107 | — | BNL |
+| b | 1.026 / 1.027 | 5.301 / 5.115 | 3.870 / 3.113 | 1.027 / 41.022 | BNL |
+| c | 1.359 / 1.370 | 1.359 / 1.370 | 4.653 / 4.154 | 1.360 / 41.365 | BNL / SMJ |
+| d | 1.026 / 1.027 | 5.301 / 5.115 | 3.870 / 3.113 | 1.027 / 41.022 | BNL |
+| e | 1.025 / 1.025 | 5.306 / 5.119 | 3.869 / 3.107 | 1.026 / 41.022 | BNL |
+
+**Maior × maior — Aluno × Inscrição**
+
+| Caso | BNL | SMJ | Hash | INL | Menor T |
+|---|---:|---:|---:|---:|---|
+| a | 6.847 / 6.847 | 8.995 / 8.685 | 14.717 / 5.235 | — | BNL |
+| b | 8.527 / 8.563 | 5.004 / 4.883 | 13.172 / 6.093 | 100.721 / 300.715 | SMJ |
+| c | 14.157 / 14.225 | 2.439 / 2.453 | 13.594 / 7.395 | 2.445 / 301.145 | SMJ |
+| d | 8.527 / 8.563 | 5.004 / 4.883 | 13.172 / 6.093 | 100.721 / 300.715 | SMJ |
+| e | 6.847 / 6.847 | 8.995 / 8.685 | 14.717 / 5.235 | 137.446 / 200.715 | BNL |
+
+No caso a maior × maior, Inscrição tem 715 blocos e Aluno, 1.022; nenhuma cabe em M−2=126. BNL usa Inscrição como externa: 715 + ceil(715/126) × 1.022 = 6.847. Nos pares com Curso, a menor cabe no lote e o custo no caso a é a soma dos blocos (82 e 1.025). BNL diverge até cerca de 1,8% do estimado nas junções naturais; a diferença decorre dos nós internos da B+.
+
+SMJ fica dentro de 4% da estimativa nas junções naturais; no caso c maior × maior, as entradas ordenadas permitem 2.439 transferências. A generalização não vale para as equijunções: diferenças de −8,1% (CPF) e −18,2% (professor) no caso a.
+
+Hash Join não tem sobrecusto uniforme: Curso × Disciplina caso a mede 374/82 = 4,56 vezes a estimativa; Curso × Aluno caso c mede 4.653/4.154 = 1,12; maior × maior caso a mede 14.717/5.235 = 2,81. Particionamento mesmo quando uma relação cabe em memória e o teste conservador de capacidade contribuem para o custo. O resultado lógico permanece válido.
+
+INL depende da ordem da externa e da cache: no caso c maior × maior, 2.445 transferências contra 100.721 no caso b; hit rate de 0,994 contra 0,749. Não existe INL no caso a; o custo 1.026 em Curso × Aluno é do caso e (Hash secundário).
+
+![Figura 5 — Junções naturais por caso, algoritmo e porte](../results/completo/plots/join_natural_juncao.png)
+
+*Figura 5 — Junções naturais por caso, algoritmo e porte. Fonte: CSV correspondente da campanha completa de 30/11/2026; gráfico M12.*
+
+![Figura 6 — Junções naturais: medido × estimado](../results/completo/plots/join_natural_medido_estimado.png)
+
+*Figura 6 — Junções naturais: medido × estimado. Fonte: CSV correspondente da campanha completa de 30/11/2026; gráfico M12.*
+
+**Equijunções — 22 configurações de join_unique.csv e join_nonunique.csv**
+
+Os casos a, d e e preservam as organizações primárias, variando os índices secundários conforme os YAMLs. T medido / estimado.
+
+**Aluno × Detalhes por CPF (UNIQUE)**
+
+| Caso | BNL | SMJ | Hash | INL | Menor T |
+|---|---:|---:|---:|---:|---|
+| a | 8.514 / 8.550 | 9.240 / 10.050 | 7.740 / 6.074 | — | HASH |
+| d | 8.514 / 8.550 | 9.240 / 10.050 | 7.740 / 6.074 | 29.776 / 40.702 | HASH |
+| e | 8.514 / 8.550 | 9.240 / 10.050 | 7.740 / 6.074 | 29.776 / 40.702 | HASH |
+
+**Turma × Aluno por professor (NOT UNIQUE)**
+
+| Caso | BNL | SMJ | Hash | INL | Menor T |
+|---|---:|---:|---:|---:|---|
+| a | 2.825 / 2.838 | 6.257 / 7.650 | 5.481 / 4.634 | — | BNL |
+| d | 2.825 / 2.838 | 6.257 / 7.650 | 5.481 / 4.634 | 82.987 / 88.050 | BNL |
+| e | 2.825 / 2.838 | 6.257 / 7.650 | 5.481 / 4.634 | 82.987 / 88.050 | BNL |
+
+No equijoin UNIQUE, Hash Join minimiza transferências (7.740); no NOT UNIQUE, BNL (2.825). INL é significativamente mais caro nestes cenários. Os índices secundários não reduzem os custos de BNL, SMJ e Hash nessas configurações porque não são usados como caminho de entrada nesses algoritmos.
+
+![Figura 7 — Equijunção UNIQUE](../results/completo/plots/join_unique_juncao.png)
+
+*Figura 7 — Equijunção UNIQUE. Fonte: CSV correspondente da campanha completa de 30/11/2026; gráfico M12.*
+
+![Figura 8 — Equijunção NOT UNIQUE](../results/completo/plots/join_nonunique_juncao.png)
+
+*Figura 8 — Equijunção NOT UNIQUE. Fonte: CSV correspondente da campanha completa de 30/11/2026; gráfico M12.*
 
 ### 5.4. Políticas de buffer (`politicas_buffer.csv`, figuras `politicas_buffer_hit_rate.png` e `politicas_buffer_juncao.png`)
 
@@ -473,9 +658,15 @@ BNL 8 514 / 8 550, SMJ 9 240 / 10 050, hash 7 740 / 6 074, INL 29 776 / 40 702.
 | INL Inscrição ⋈ B+(DRE) | 100 721 | **97 464** | 100 721 | 100 721 |
 | A6 sobre CR, 50% | 10 048 | **9 545** | 10 048 | 10 048 |
 
-O BNL não depende da política: com a menor relação nas M − 2 páginas de trabalho, a interna é lida uma única vez, em sequência.
-Nos acessos repetidos (sondas do INL; o A6, que revisita blocos do Heap fora de ordem) o **MRU** é o melhor (−3% e −5%), como prevê o
-livro (13.5.2) para varreduras maiores que o buffer; LRU, FIFO e CLOCK se comportam igual nesses padrões.
+Nesse BNL, nenhuma relação cabe em M−2 e a interna é relida seis vezes; as quatro políticas têm o mesmo custo de 6.847. MRU reduz o custo do INL em 3,2% e do A6 em 5,0% frente a LRU nos padrões ensaiados. Não se trata de regra universal.
+
+![Figura 9 — Hit rate por política](../results/completo/plots/politicas_buffer_hit_rate.png)
+
+*Figura 9 — Hit rate por política. Fonte: CSV correspondente da campanha completa de 30/11/2026; gráfico M12.*
+
+![Figura 10 — Custo por política](../results/completo/plots/politicas_buffer_juncao.png)
+
+*Figura 10 — Custo por política. Fonte: CSV correspondente da campanha completa de 30/11/2026; gráfico M12.*
 
 ### 5.5. Tamanho de bloco e manutenção (`block_size.csv`, `manutencao.csv`)
 
@@ -485,43 +676,50 @@ livro (13.5.2) para varreduras maiores que o buffer; LRU, FIFO e CLOCK se compor
 | 4 KB | 1 022 | 86 732 / est. 92 695 |
 | 8 KB | 507 | 19 232 / est. 23 170 |
 
-Dobrar o bloco divide a varredura por ~2 e o BNL com pouca memória por ~4 (br·bs/(M−2) cai com o quadrado do nº de blocos).
+Dobrar B reduz a varredura aproximadamente à metade; BNL cai por fatores de 4,23 e 4,51. M=10 páginas permanece fixo, mas a memória em bytes cresce com B: não é uma comparação com memória em bytes constante.
 
 Manutenção (remove 5% e reinsere os mesmos registros de Aluno): Heap 3 980, B+ 4 007 e Hash 4 000 transferências; Heap com dois
-índices secundários (hash(CPF) + B+(CR)) 9 428 — **os dois índices mais que dobram o custo de escrita**. Ocupação de cada estrutura
-em `*_ocupacao.csv` e `manutencao_ocupacao.png`.
+índices secundários (hash(CPF) + B+(CR)) 9 428 — **os dois índices mais que dobram as transferências totais**. As gravações passam de 1.990 para 4.545 (2,28 vezes). O índice Hash(CPF) cresce de 150 para 171 blocos; o Hash primário de Inscrição passa de 258 para 342 blocos de overflow. Os demais totais ativos permanecem estáveis. Fonte: manutencao.csv e manutencao_ocupacao.csv. A seção 3.5 complementa esses resultados com os extents efetivamente reservados por arquivo antes/depois.
+
+![Figura 11 — Efeito do tamanho do bloco](../results/completo/plots/block_size_medido_estimado.png)
+
+*Figura 11 — Efeito do tamanho do bloco. Fonte: CSV correspondente da campanha completa de 30/11/2026; gráfico M12.*
+
+![Figura 12 — Ocupação antes e depois da manutenção](../results/completo/plots/manutencao_ocupacao.png)
+
+*Figura 12 — Ocupação antes e depois da manutenção. Fonte: CSV correspondente da campanha completa de 30/11/2026; gráfico M12.*
 
 ### 5.6. Diferenças medido × estimado que permanecem
 
 | Divergência | Causa | Onde |
 |---|---|---|
-| Hash join 1,2–2,8× o modelo | particiona mesmo quando cabe em memória; teste "cabe?" conservador (maior registro) | `join_hash.py`; `docs/decisoes/M10.md` |
+| Hash join: exemplos de 1,12× a 4,56× o modelo nas junções naturais | particiona mesmo quando cabe em memória; teste "cabe?" conservador (maior registro) | `join_hash.py`; `docs/decisoes/M10.md` |
 | INL bem abaixo do modelo | o livro usa pior caso com buffer frio por sonda; o buffer mantém a raiz e os níveis superiores | 5.3 |
 | A6 sobre DRE abaixo do modelo | ordem física do Heap coincide com o campo (acertos no buffer) | 5.2 |
 | A1 "parando na chave" abaixo de br/2 | o valor buscado está no início do arquivo | 5.1 |
 
 ## 6. Conclusão e recomendações
 
-A bancada mede blocos transferidos de forma determinística e reproduz o modelo de custo do livro dentro de poucos por cento para
-varredura, A2/A5/A6, BNL e SMJ; as diferenças restantes (hash join, INL) estão explicadas. A revisão cruzada (E15) mostrou que validar
-resultados contra o SQLite não basta: os piores desvios de custo (Heap quadrático, rascunho com I/O, SMJ com temporários por grupo,
-índice com uma página por chave) davam **resultados corretos** e só apareceram ao comparar medido × estimado.
+As 121 configurações e 580 observações registradas apresentam validação positiva por contagem e checksum contra SQLite. A revisão cruzada melhorou a concordância com o modelo, mas os custos de Hash Join, INL e alguns equijoins ainda se afastam das estimativas. A validação lógica não garante eficiência.
 
-**Recomendações (com base nos números da seção 5):**
+| Carga | Recomendação restrita às configurações ensaiadas |
+|---|---|
+| Igualdade | Hash primário (1 bloco); Hash secundário sobre Heap (2) ou B+ (3) |
+| Faixa 1% | B+ primária (16); secundária se não for possível reorganizar (202 em CR; 92 em DRE) |
+| Faixa 50% | B+ primária (678 em CR; 654 em DRE); na sua ausência, Heap scan (1.022) |
+| Menor × menor e menor × maior, casos a–e | BNL; SMJ empata em c |
+| Maior × maior, a/e | BNL (6.847) |
+| Maior × maior, b/d | SMJ (5.004) |
+| Maior × maior, c | SMJ (2.439); INL com externa ordenada é competitivo (2.445) |
+| Equijoin UNIQUE | Hash Join (7.740) |
+| Equijoin NOT UNIQUE | BNL (2.825) |
+| Buffer | MRU para INL e A6 medidos; as políticas empataram para BNL |
+| Manutenção | Criar índices somente quando o ganho de consulta compensa ocupação e manutenção |
+| Bloco | 8 KB minimiza transferências no ensaio com M fixo em páginas; não implica resultado igual para memória fixa em bytes |
 
-| Carga | Recomendação | Evidência |
-|---|---|---|
-| Seleção pontual por chave | **Hash primário** no campo (1 bloco); se a organização tiver de ser outra, hash secundário (2) ou B+ (3) | 5.1 |
-| Faixa, 1% | **B+ primária** no campo da faixa (16); B+ secundária aceitável (202 × 1 022 da varredura) | 5.2 |
-| Faixa, 50% | **B+ primária** (678); **não** usar índice secundário — a varredura linear (1 022) é ~10× melhor que o A6 (10 047) | 5.2 |
-| Organização primária em geral | B+ sobre o campo mais usado em faixas e junções (atende igualdade, faixa e SMJ sem ordenar); Hash só se a carga for só de igualdade | 5.1–5.3 |
-| Índices secundários | só para consultas muito seletivas; dois índices mais que dobram o custo de inserção/remoção | 5.2, 5.5 |
-| Junção em que a menor relação cabe em M − 2 | **BNL** (lê cada relação uma vez) | 5.3 |
-| Junção grande ⋈ grande com as entradas já ordenadas (caso c) | **SMJ** (br + bs, sem ordenar) | 5.3 |
-| Junção com índice na interna e externa ordenada pela chave | **INL** (2 445 no caso c) | 5.3 |
-| Junção grande ⋈ grande sem ordem (caso a) | BNL se a menor couber; senão SMJ (o hash join desta bancada paga o particionamento conservador) | 5.3, 5.6 |
-| Política de buffer | **MRU** para sondas repetidas e varreduras maiores que o buffer; nas demais cargas a política é indiferente | 5.4 |
-| Tamanho de bloco | 8 KB para varreduras e junções com pouca memória (BNL 4,5× menor que com 4 KB) | 5.5 |
+Para cargas mistas, B+ primária no atributo mais consultado é um compromisso entre igualdade, faixas e junção ordenada. Hash primário favorece igualdade; Heap favorece varredura e manutenção. A escolha de índices auxiliares depende da seletividade, multiplicidade, custo de manutenção e espaço.
+
+**Limitações:** os tamanhos dos registros, estatísticas de catálogo e reserva física foram reproduzidos em cargas diagnósticas complementares (seções 3.4–3.5), não extraídos retroativamente dos arquivos originais da campanha. Não se mediu o pico simultâneo de espaço temporário durante a execução das consultas. A validação por checksum não é igualdade atributo a atributo; o tempo de parede é variável. As recomendações aplicam-se às configurações e à distribuição de dados medidas.
 
 ## Referências
 

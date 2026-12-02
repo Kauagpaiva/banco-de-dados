@@ -1,0 +1,7 @@
+tabela,nr,bytes_total,min_bytes,max_observado_bytes,media_bytes
+Curso,50,10451,187,234,209.02
+Disciplina,2000,309070,130,180,154.535
+Turma,8000,680128,80,89,85.016
+Aluno,20000,4042088,135,263,202.1044
+Detalhes_do_Aluno,20000,2762316,94,177,138.1158
+Inscricao_Aluno_Turma,100000,2500000,25,25,25.0
